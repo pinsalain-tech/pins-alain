@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="icone.png">
+<link rel="apple-touch-icon" href="icone.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pins Alain">
+<title>Gestion des pins — Alain</title>
+<style>
+:root{--bg:#eef0f3;--surface:#fff;--surface2:#f4f5f7;--ink:#181b20;--muted:#5c6572;--line:#d6dae1;--accent:#7c3aed;--accent-ink:#fff;--accent-soft:#efe9fd;--danger:#c92a2a;--warn-bg:#fff4e0;--warn-line:#e8b64c;--warn-ink:#6b4a00;--radius:14px}
+@media(prefers-color-scheme:dark){:root{--bg:#121418;--surface:#1d2026;--surface2:#262a31;--ink:#f2f3f5;--muted:#a4abb6;--line:#343943;--accent:#a78bfa;--accent-ink:#1d1233;--accent-soft:#2c2145;--warn-bg:#33270e;--warn-ink:#ffd88a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:17px;line-height:1.45;padding-bottom:40px}
+button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
+header{background:#1c1f24;color:#f5f6f8;padding:20px 16px 16px}header h1{margin:0;font-size:clamp(28px,6vw,40px);text-transform:uppercase}header h1 span{color:#a78bfa}header p{margin:4px 0 0;color:#b9bfc9}
+.wrap{max-width:1080px;margin:0 auto;padding:16px}
+.banner{border:1.5px solid var(--warn-line);background:var(--warn-bg);color:var(--warn-ink);border-radius:var(--radius);padding:14px 16px;margin-bottom:16px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}.stat{background:var(--surface);border:1.5px solid var(--line);border-radius:var(--radius);padding:12px 8px;text-align:center}.stat b{display:block;font-size:34px;line-height:1}.stat span{color:var(--muted);font-size:13px;font-weight:700;text-transform:uppercase}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:12px 18px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);font-weight:600}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.btn-danger{background:var(--danger);border-color:var(--danger);color:#fff}.btn[disabled]{opacity:.55}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}.toolbar .btn{flex:1 1 150px}
+.search{display:flex;gap:10px;margin-bottom:12px}.search input{flex:1;min-height:52px;border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--surface);min-width:0}
+.cats{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.cat{border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 14px;font-weight:600;min-height:42px}.cat.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.card{background:var(--surface);border:1.5px solid var(--line);border-radius:var(--radius);overflow:hidden;text-align:left;padding:0;width:100%}
+.card img{width:100%;height:200px;object-fit:cover;display:block;background:var(--surface2)}
+.card .body{padding:14px}.card h3{margin:0 0 6px;font-size:19px}.card p{margin:0 0 8px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.badge{display:inline-block;background:var(--accent-soft);border-radius:999px;padding:3px 10px;font-size:14px;font-weight:700;margin:0 6px 6px 0}
+dialog{border:none;border-radius:18px;background:var(--surface);color:var(--ink);width:min(680px,calc(100vw - 24px));max-height:92vh;overflow:auto;padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.55)}dialog h2{margin-top:0}
+label{display:block;font-weight:700;margin:14px 0 6px}input[type=text],input[type=number],input[type=date],textarea,select{width:100%;min-height:50px;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface)}
+textarea{min-height:96px}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:560px){.row{grid-template-columns:1fr}}
+.photos{display:grid;grid-template-columns:1fr 1fr;gap:12px}.photo-box{border:1.5px dashed var(--line);border-radius:12px;padding:12px;text-align:center;background:var(--surface2)}.photo-box img{max-width:100%;max-height:220px;border-radius:10px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}.actions .btn{flex:1 1 140px}
+.msg{border-radius:12px;padding:12px 14px;margin:14px 0;display:none}.msg.show{display:block}.msg.ok{background:#e2f2e7;color:#14532d}.msg.err{background:#fde8e8;color:#7f1d1d}.msg.info{background:var(--accent-soft)}
+.detail img.main{width:100%;max-height:380px;object-fit:contain;background:var(--surface2);border-radius:12px}
+.empty{background:var(--surface);border:1.5px dashed var(--line);border-radius:var(--radius);padding:28px;text-align:center;color:var(--muted)}
+section{margin-top:28px}.wish{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;display:flex;gap:10px;align-items:center}.wish div{flex:1}
+small{color:var(--muted)}
+.planche-pin{border:1.5px solid var(--line);border-radius:var(--radius);padding:14px;margin:14px 0;background:var(--surface2)}
+.planche-pin.off{opacity:.45}.planche-pin .tete{display:flex;gap:12px;align-items:flex-start}
+.planche-pin img{width:120px;height:120px;object-fit:contain;background:var(--surface);border-radius:10px;flex:none}
+.planche-pin .garder{display:flex;gap:8px;align-items:center;font-weight:700;margin:0}
+.planche-pin .garder input{width:26px;height:26px;flex:none}
+.planche-pin .doublon{color:var(--danger);font-weight:700;margin:8px 0 0}
+.badge-doublon{background:#fde8e8;color:#7f1d1d}.badge-doublon-confirme{background:var(--danger);color:#fff}
+@media(prefers-color-scheme:dark){.badge-doublon{background:#4a1f1f;color:#ffb4b4}}
+.doublon-actions{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.doublon-actions .btn{flex:1 1 180px}
+.recherche{background:var(--surface);border:1.5px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:16px}
+.recherche h2{margin:0 0 6px}.recherche p{margin:0 0 12px;color:var(--muted)}
+.recherche h3{margin:16px 0 8px;font-size:16px}.recherche .cats{margin-bottom:4px}
+.exemples{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.exemple{border:1.5px dashed var(--line);background:var(--surface2);border-radius:999px;padding:8px 14px;min-height:42px}
+.echange{background:var(--surface2);border-radius:12px;padding:12px 14px;margin:12px 0}.echange p{margin:0 0 8px;color:var(--ink)}
+.resultat-ia{border:1.5px solid var(--accent);background:var(--accent-soft);border-radius:var(--radius);padding:14px 16px;margin-bottom:16px}
+.resultat-ia p{margin:0 0 10px}
+</style>
+</head>
+<body>
+<header><div class="wrap" style="padding:0"><h1>Gestion des <span>pins</span></h1><p>La collection d'Alain : photographier, identifier, classer et retrouver chaque pin.</p></div></header>
+<main class="wrap">
+<div id="banner" class="banner" hidden></div>
+<div class="stats">
+<div class="stat"><b id="stTotal">0</b><span>Pins</span></div>
+<div class="stat"><b id="stClasseurs">0</b><span>Classeurs</span></div>
+<div class="stat"><b id="stThemes">0</b><span>Thèmes</span></div>
+</div>
+<div class="toolbar">
+<button class="btn btn-primary" id="btnAdd">＋ Ajouter un pin (recto / verso)</button>
+<button class="btn btn-primary" id="btnPlanche">＋ Ajouter une planche de pins</button>
+<button class="btn" id="btnDoublons">Possibles doublons (0)</button>
+<button class="btn" id="btnPdf">Exporter en PDF</button>
+<button class="btn" id="btnCsv">Exporter en CSV</button>
+</div>
+<section class="recherche" style="margin-top:0">
+<h2>Rechercher dans la collection</h2>
+<p>Choisissez un thème ci-dessous, ou décrivez ce que vous cherchez : l'IA vous aide à retrouver les pins concernés.</p>
+<h3>Thèmes proposés</h3>
+<div class="cats" id="catsGuidees"></div>
+<h3>Thèmes de votre collection</h3>
+<button class="btn" id="btnThemesCollection" style="margin-bottom:12px">Voir les thèmes de la collection (0)</button>
+<div class="cats" id="cats" hidden></div>
+<label for="qIA">Qu'est-ce que vous recherchez exactement ?</label>
+<textarea id="qIA" placeholder="Par exemple : les pins de voitures françaises des années 80, ou tout ce qui touche au cinéma"></textarea>
+<div class="exemples">
+<button class="exemple" data-exemple="Les pins de voitures françaises des années 80">Voitures françaises des années 80</button>
+<button class="exemple" data-exemple="Tout ce qui touche au cinéma">Tout ce qui touche au cinéma</button>
+<button class="exemple" data-exemple="Les pins d'entreprises et de marques">Entreprises et marques</button>
+<button class="exemple" data-exemple="Les badges et pins d'associations">Badges et associations</button>
+</div>
+<button class="btn btn-primary" id="btnRechercheIA" style="width:100%">Rechercher avec l'IA</button>
+<div id="echangeIA"></div>
+<div id="rechercheMsg" class="msg"></div>
+</section>
+<div class="search"><input id="q" type="text" placeholder="Ou recherchez par mot : voitures, Disney, JO…" aria-label="Rechercher un pin par mot"></div>
+<div id="resultatIA"></div>
+<div id="msg" class="msg"></div>
+<div id="grid" class="grid"></div>
+<div id="empty" class="empty" hidden>Aucun pin pour l'instant. Ajoutez un pin en recto / verso, ou une planche entière de pins.</div>
+<datalist id="listeClasseurs"></datalist>
+</main>
+
+<dialog id="dlgForm">
+<h2 id="formTitle">Ajouter un pin</h2>
+<div class="photos">
+<div class="photo-box"><strong>Photo recto</strong><div id="prevRecto"></div><label class="btn" style="margin-top:10px">Prendre / choisir<input id="fileRecto" type="file" accept="image/*" capture="environment" hidden></label></div>
+<div class="photo-box"><strong>Photo verso (optionnel)</strong><div id="prevVerso"></div><label class="btn" style="margin-top:10px">Prendre / choisir<input id="fileVerso" type="file" accept="image/*" capture="environment" hidden></label></div>
+</div>
+<button class="btn btn-primary" id="btnAnalyse" style="width:100%;margin-top:14px">Analyser avec l'IA</button>
+<div id="formMsg" class="msg"></div>
+<label>Titre</label><input id="fTitre" type="text">
+<label>Descriptif détaillé</label><textarea id="fDescriptif"></textarea>
+<label>Historique</label><textarea id="fHistorique"></textarea>
+<div class="row"><div><label>Thème</label><input id="fTheme" type="text" placeholder="Voitures, Sport, Disney…"></div>
+<div><label>Mots-clés (séparés par des virgules)</label><input id="fMots" type="text"></div></div>
+<div class="row"><div><label>Année</label><input id="fAnnee" type="text"></div>
+<div><label>Événement d'origine</label><input id="fEvenement" type="text"></div></div>
+<div class="row"><div><label>Valeur estimée</label><input id="fValeur" type="text"></div>
+<div><label>Rareté estimée</label><input id="fRarete" type="text"></div></div>
+<div class="row"><div><label>Classeur</label><input id="fClasseur" type="text" list="listeClasseurs" maxlength="30" placeholder="A, B, 1, 2… (nouveau = créé automatiquement)"></div>
+<div><label>Page</label><input id="fPage" type="number" min="1" value="1"></div></div>
+<label>État</label><select id="fEtat"><option>Parfait</option><option>Bon état</option><option>Usé</option><option>Attache cassée</option><option>À vérifier</option></select>
+<div class="row"><div><label>Date d'acquisition</label><input id="fAcqDate" type="date"></div>
+<div><label>Lieu d'acquisition</label><input id="fAcqLieu" type="text"></div></div>
+<div class="row"><div><label>Prix payé</label><input id="fAcqPrix" type="text"></div>
+<div><label>Échange avec qui</label><input id="fAcqEchange" type="text"></div></div>
+<div class="actions"><button class="btn" id="btnCancel">Annuler</button><button class="btn btn-primary" id="btnSave">Enregistrer le pin</button></div>
+</dialog>
+
+<dialog id="dlgPlanche">
+<h2>Ajouter une planche de pins</h2>
+<p>Photographiez une page entière de classeur, bien de face et avec tous les pins visibles. L'IA repère chaque pin, le détoure et l'analyse. Vous vérifiez ensuite la liste avant d'enregistrer.</p>
+<div class="row"><div><label>Classeur pour toute la planche</label><input id="pClasseur" type="text" list="listeClasseurs" maxlength="30" placeholder="A, B, 1, 2… (nouveau = créé automatiquement)"></div>
+<div><label>Page pour toute la planche</label><input id="pPage" type="number" min="1" value="1"></div></div>
+<small>Classeur et page sont facultatifs, mais les renseigner dès la prise de vue les inscrit sur chaque pin de la planche.</small>
+<div class="photo-box" style="margin-top:14px"><strong>Photo de la planche</strong><div id="prevPlanche"></div><label class="btn" style="margin-top:10px">Prendre / choisir<input id="filePlanche" type="file" accept="image/*" capture="environment" hidden></label></div>
+<button class="btn btn-primary" id="btnAnalysePlanche" style="width:100%;margin-top:14px">Analyser la planche avec l'IA</button>
+<div id="plancheMsg" class="msg"></div>
+<label>État pour toute la planche</label><select id="pEtat"><option>Parfait</option><option>Bon état</option><option>Usé</option><option>Attache cassée</option><option>À vérifier</option></select>
+<div id="plancheListe"></div>
+<div class="actions"><button class="btn" id="btnPlancheCancel">Annuler</button><button class="btn btn-primary" id="btnPlancheSave" disabled>Enregistrer les pins cochés</button></div>
+</dialog>
+
+<dialog id="dlgDetail" class="detail"><div id="detailBody"></div>
+<div class="actions"><button class="btn" id="btnCloseDetail">Fermer</button><button class="btn" id="btnEdit">Modifier</button><button class="btn btn-danger" id="btnDelete">Supprimer</button></div></dialog>
+
+
+<script>
+"use strict";
+/* ============================================================
+   À REMPLACER par David, depuis son écran Supabase :
+   1. SUPABASE_URL : l'URL du projet (Project Settings > API,
+      ou bouton « Connect » en haut du projet).
+   2. SUPABASE_ANON_KEY : la clé « publishable » (sb_publishable_…)
+      ou « anon public ». Jamais la clé secret / service_role.
+   ============================================================ */
+const SUPABASE_URL = "https://nebrmajptlyzaglhkgok.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_H7XGIj325AZfhHL5itK3QQ_oSEQSVoq";
+const FONCTION_ANALYSE = "fonction-analyser-pin-txt";
+/* ============================================================ */
+
+const CONFIGURE = SUPABASE_URL.startsWith("https://") && !SUPABASE_ANON_KEY.includes("À REMPLACER");
+let pins=[], classeurs=[], filtreCat="", filtreGuide="", filtreDoublons=false, themesOuverts=false, pinEnCours=null, photoRecto="", photoVerso="", photoPlanche="", pinsPlanche=[];
+let rechercheIA={ids:null,explication:"",historique:[]};
+const CATEGORIES_GUIDEES=[
+ {nom:"Marques",mots:["marque","logo","publicitaire","publicite","produit"]},
+ {nom:"Entreprises",mots:["entreprise","societe","usine","industrie","commerce","magasin","banque","assurance"]},
+ {nom:"Associations",mots:["association","club","benevole","humanitaire","syndicat","federation"]},
+ {nom:"Cinéma",mots:["cinema","film","acteur","actrice","dessin anime","disney"]},
+ {nom:"Badges",mots:["badge"]},
+ {nom:"Sport",mots:["sport","football","cyclisme","jeux olympiques","tennis","rugby","course"]},
+ {nom:"Voitures",mots:["voiture","automobile","auto","moto","camion","garage","rallye"]},
+ {nom:"Animaux",mots:["animal","animaux","chien","chat","cheval","oiseau","poisson"]},
+ {nom:"Tourisme",mots:["tourisme","ville","region","pays","voyage","monument","plage","montagne"]},
+ {nom:"Événements",mots:["evenement","festival","anniversaire","exposition","salon","fete","commemoration"]}
+];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+function message(txt,type="info"){const m=$("msg");m.textContent=txt;m.className="msg show "+type;setTimeout(()=>m.classList.remove("show"),6000);}
+function formMessage(txt,type="info"){const m=$("formMsg");m.textContent=txt;m.className="msg show "+type;}
+function headers(extra={}){return{apikey:SUPABASE_ANON_KEY,Authorization:"Bearer "+SUPABASE_ANON_KEY,"Content-Type":"application/json",...extra};}
+async function api(table,suffix="",options={}){
+  const r=await fetch(SUPABASE_URL.replace(/\/+$/,"")+"/rest/v1/"+table+suffix,{...options,headers:headers(options.headers||{})});
+  if(!r.ok)throw new Error("Supabase "+r.status+" : "+(await r.text()).slice(0,200));
+  const t=await r.text();return t?JSON.parse(t):null;
+}
+async function charger(){
+  if(!CONFIGURE){$("banner").hidden=false;$("banner").innerHTML="<strong>Application pas encore branchée.</strong> Collez l'URL du projet Supabase et la clé publishable en haut du fichier index.html (voir le guide de mise en ligne).";rendre();return;}
+  try{
+    [pins,classeurs]=await Promise.all([
+      api("pins_alain","?select=*&order=created_at.asc"),
+      api("classeurs_alain","?select=*&order=lettre.asc")]);
+    pins=trierCollection(pins);
+  }catch(e){$("banner").hidden=false;$("banner").textContent="Impossible de lire la base : "+e.message;}
+  rendre();
+}
+function trierCollection(liste){
+  return liste.map((p,i)=>[p,i]).sort((a,b)=>{
+    const pa=a[0],pb=b[0];
+    const ca=String(pa.classeur||""),cb=String(pb.classeur||"");
+    const na=/^\d+$/.test(ca),nb=/^\d+$/.test(cb);
+    const c=(na&&nb)?Number(ca)-Number(cb):(na!==nb?(na?1:-1):ca.localeCompare(cb,"fr",{numeric:true,sensitivity:"base"}));
+    if(c)return c;
+    const pg=(Number(pa.page)||0)-(Number(pb.page)||0);if(pg)return pg;
+    const posa=pa.position==null?Infinity:Number(pa.position),posb=pb.position==null?Infinity:Number(pb.position);
+    if(posa!==posb)return posa-posb;
+    return a[1]-b[1];
+  }).map(x=>x[0]);
+}
+async function apiPins(suffix,options,corps){
+  try{return await api("pins_alain",suffix,{...options,body:JSON.stringify(corps)});}
+  catch(e){
+    // Repli si la migration du 30 decembre n'a pas encore ete lancee :
+    // on reessaie sans les nouvelles colonnes.
+    if(!/position|doublon_statut|column|schema cache/i.test(e.message))throw e;
+    const propre=Array.isArray(corps)?corps.map(({position,doublon_statut,...reste})=>reste)
+      :(()=>{const {position,doublon_statut,...reste}=corps;return reste;})();
+    return api("pins_alain",suffix,{...options,body:JSON.stringify(propre)});
+  }
+}
+async function assurerClasseur(nom){
+  const n=String(nom||"").trim();if(!n)return;
+  if(classeurs.some(c=>String(c.lettre).toLowerCase()===n.toLowerCase()))return;
+  try{await api("classeurs_alain","",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({lettre:n,nom:""})});}
+  catch(e){/* deja cree entre-temps : sans gravite */}
+  classeurs.push({lettre:n,nom:""});
+}
+function categories(){
+  const map=new Map();
+  for(const p of pins){for(const c of [p.theme,...String(p.mots_cles||"").split(",")]){const k=String(c||"").trim();if(k)map.set(k,(map.get(k)||0)+1);}}
+  return [...map.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],"fr"));
+}
+function textePin(p){return norm([p.titre,p.descriptif,p.historique,p.theme,p.mots_cles,p.annee,p.evenement].join(" "));}
+function pinDansCategorieGuidee(p,categorie){
+  const texte=textePin(p);
+  return categorie.mots.some(m=>texte.includes(norm(m)));
+}
+function pinsFiltres(){
+  const q=norm($("q").value.trim());
+  const guidee=CATEGORIES_GUIDEES.find(c=>c.nom===filtreGuide);
+  const possibles=filtreDoublons?doublonsPossibles():null;
+  return pins.filter(p=>{
+    if(filtreDoublons && !possibles.has(String(p.id)))return false;
+    if(rechercheIA.ids && !rechercheIA.ids.has(String(p.id)))return false;
+    if(guidee && !pinDansCategorieGuidee(p,guidee))return false;
+    if(filtreCat && ![p.theme,...String(p.mots_cles||"").split(",")].map(x=>norm(String(x||"").trim())).includes(norm(filtreCat)))return false;
+    if(!q)return true;
+    return norm([p.titre,p.descriptif,p.historique,p.theme,p.mots_cles,p.annee,p.evenement,"classeur "+p.classeur,"page "+p.page].join(" ")).includes(q);
+  });
+}
+function effacerRechercheIA(){rechercheIA={ids:null,explication:"",historique:[]};$("echangeIA").innerHTML="";}
+function rendre(){
+  const cats=categories();
+  $("stTotal").textContent=pins.length;$("stClasseurs").textContent=classeurs.length;
+  $("stThemes").textContent=new Set(pins.map(p=>norm(p.theme)).filter(Boolean)).size;
+  $("catsGuidees").innerHTML=CATEGORIES_GUIDEES.map(c=>{const n=pins.filter(p=>pinDansCategorieGuidee(p,c)).length;return `<button class="cat ${c.nom===filtreGuide?"on":""}" data-guidee="${esc(c.nom)}">${esc(c.nom)} (${n})</button>`;}).join("");
+  document.querySelectorAll("[data-guidee]").forEach(b=>b.onclick=()=>{filtreGuide=b.dataset.guidee===filtreGuide?"":b.dataset.guidee;filtreCat="";effacerRechercheIA();rendre();});
+  $("btnThemesCollection").textContent=(themesOuverts?"Masquer les thèmes de la collection (":"Voir les thèmes de la collection (")+cats.length+")";
+  $("cats").hidden=!themesOuverts;
+  $("cats").innerHTML=cats.length?cats.map(([c,n])=>`<button class="cat ${norm(c)===norm(filtreCat)?"on":""}" data-cat="${esc(c)}">${esc(c)} (${n})</button>`).join(""):'<small>Les thèmes apparaîtront ici au fur et à mesure des pins ajoutés.</small>';
+  document.querySelectorAll("[data-cat]").forEach(b=>b.onclick=()=>{filtreCat=norm(b.dataset.cat)===norm(filtreCat)?"":b.dataset.cat;filtreGuide="";effacerRechercheIA();rendre();});
+  const nbDoublons=doublonsPossibles().size;
+  $("btnDoublons").textContent="Possibles doublons ("+nbDoublons+")";
+  $("btnDoublons").classList.toggle("btn-primary",filtreDoublons);
+  $("listeClasseurs").innerHTML=[...new Set([...classeurs.map(c=>c.lettre),...pins.map(p=>p.classeur).filter(Boolean)])].map(n=>`<option value="${esc(n)}">`).join("");
+  $("resultatIA").innerHTML=rechercheIA.ids?`<div class="resultat-ia"><p><strong>${rechercheIA.ids.size} pin(s) trouvé(s) par l'IA.</strong>${rechercheIA.explication?" "+esc(rechercheIA.explication):""}</p><button class="btn" id="btnEffacerIA">Voir toute la collection</button></div>`:"";
+  const btnEffacer=$("btnEffacerIA");if(btnEffacer)btnEffacer.onclick=()=>{effacerRechercheIA();rendre();};
+  const liste=pinsFiltres();
+  $("empty").hidden=liste.length>0;
+  $("empty").textContent=pins.length?"Aucun pin ne correspond à cette recherche. Essayez un autre thème, un autre mot, ou décrivez autrement ce que vous cherchez.":"Aucun pin pour l'instant. Ajoutez un pin en recto / verso, ou une planche entière de pins.";
+  const possibles=doublonsPossibles();
+  $("grid").innerHTML=liste.map(p=>`<button class="card" data-pin="${esc(p.id)}">${p.photo?`<img src="${p.photo}" alt="">`:""}<div class="body"><h3>${esc(p.titre||"Pin sans titre")}</h3><p>${esc(p.descriptif||"")}</p><span class="badge">Classeur ${esc(p.classeur||"?")} · page ${esc(p.page??"?")}</span>${p.theme?`<span class="badge">${esc(p.theme)}</span>`:""}${p.annee?`<span class="badge">${esc(p.annee)}</span>`:""}${badgeDoublon(p,possibles)}</div></button>`).join("");
+  document.querySelectorAll("[data-pin]").forEach(b=>b.onclick=()=>ouvrirDetail(b.dataset.pin));
+}
+$("btnThemesCollection").onclick=()=>{themesOuverts=!themesOuverts;rendre();};
+$("btnDoublons").onclick=()=>{filtreDoublons=!filtreDoublons;if(filtreDoublons)effacerRechercheIA();rendre();};
+$("q").addEventListener("input",()=>{if(rechercheIA.ids)effacerRechercheIA();rendre();});
+
+/* ===== Recherche accompagnée par l'IA ===== */
+function rechercheMessage(txt,type="info"){const m=$("rechercheMsg");m.textContent=txt;m.className="msg show "+type;}
+function rendreEchangeIA(question=""){
+  const lignes=rechercheIA.historique.map(h=>`<p><strong>${h.role==="assistant"?"IA :":"Vous :"}</strong> ${esc(h.texte)}</p>`).join("");
+  $("echangeIA").innerHTML=(lignes||question)?`<div class="echange">${lignes}${question?`
+    <label for="reponseIA">Votre réponse</label>
+    <input type="text" id="reponseIA" placeholder="Précisez votre recherche">
+    <button class="btn btn-primary" id="btnReponseIA" style="width:100%;margin-top:10px">Répondre et continuer la recherche</button>`:""}</div>`:"";
+  const btn=$("btnReponseIA");
+  if(btn)btn.onclick=()=>{
+    const reponse=$("reponseIA").value.trim();
+    if(!reponse){rechercheMessage("Écrivez votre réponse pour continuer la recherche.","err");return;}
+    lancerRechercheIA(reponse);
+  };
+}
+async function lancerRechercheIA(demande){
+  if(!CONFIGURE){rechercheMessage("Application pas encore branchée à Supabase (voir le guide).","err");return;}
+  if(!pins.length){rechercheMessage("La collection est vide pour l'instant : ajoutez d'abord des pins.","err");return;}
+  filtreCat="";filtreGuide="";$("q").value="";
+  rechercheIA.historique.push({role:"utilisateur",texte:demande});
+  rendreEchangeIA();
+  const btn=$("btnRechercheIA");btn.disabled=true;btn.textContent="Recherche en cours…";
+  rechercheMessage("L'IA parcourt votre collection…","info");
+  try{
+    const catalogue=pins.map(p=>({
+      id:String(p.id),titre:p.titre||"",descriptif:String(p.descriptif||"").slice(0,500),
+      theme:p.theme||"",mots_cles:p.mots_cles||"",annee:p.annee||"",evenement:p.evenement||"",
+      classeur:p.classeur||"",page:p.page??""}));
+    const r=await fetch(SUPABASE_URL.replace(/\/+$/,"")+"/functions/v1/"+FONCTION_ANALYSE,{
+      method:"POST",headers:headers(),
+      body:JSON.stringify({mode:"recherche",demande,historique:rechercheIA.historique.slice(0,-1),pins:catalogue})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||j.error)throw new Error(j.error||("fonction "+r.status));
+    const connus=new Set(pins.map(p=>String(p.id)));
+    const ids=new Set((Array.isArray(j.ids)?j.ids:[]).map(String).filter(id=>connus.has(id)));
+    rechercheIA.ids=ids;
+    rechercheIA.explication=String(j.explication||"");
+    const question=String(j.question||"").trim();
+    if(rechercheIA.explication)rechercheIA.historique.push({role:"assistant",texte:rechercheIA.explication});
+    if(question)rechercheIA.historique.push({role:"assistant",texte:question});
+    rendre();
+    rendreEchangeIA(question);
+    rechercheMessage(question?"L'IA a besoin d'une précision pour affiner la recherche.":(ids.size?ids.size+" pin(s) trouvé(s), affichés ci-dessous avec leur classeur et leur page.":"Aucun pin ne correspond à cette demande. Essayez de la reformuler."),question?"info":(ids.size?"ok":"err"));
+    if(!question)$("resultatIA").scrollIntoView({behavior:"smooth",block:"start"});
+  }catch(e){
+    rechercheMessage("Recherche impossible : "+e.message+". Vous pouvez aussi choisir un thème ci-dessus ou rechercher par mot.","err");
+    rendreEchangeIA();
+  }
+  btn.disabled=false;btn.textContent="Rechercher avec l'IA";
+}
+$("btnRechercheIA").onclick=()=>{
+  const demande=$("qIA").value.trim();
+  if(!demande){rechercheMessage("Dites d'abord ce que vous recherchez exactement, par exemple « les pins de cinéma ».","err");$("qIA").focus();return;}
+  rechercheIA.historique=[];
+  lancerRechercheIA(demande);
+};
+document.querySelectorAll("[data-exemple]").forEach(b=>b.onclick=()=>{$("qIA").value=b.dataset.exemple;$("qIA").focus();});
+
+function lirePhoto(file,max=1100){
+  return new Promise((resolve,reject)=>{
+    const img=new Image();const url=URL.createObjectURL(file);
+    img.onload=()=>{const r=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement("canvas");
+      c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/jpeg",0.82));};
+    img.onerror=reject;img.src=url;
+  });
+}
+function brancherPhoto(inputId,prevId,setter){
+  $(inputId).addEventListener("change",async e=>{
+    const f=e.target.files[0];if(!f)return;
+    const data=await lirePhoto(f);setter(data);
+    $(prevId).innerHTML=`<img src="${data}" alt="Aperçu">`;
+  });
+}
+brancherPhoto("fileRecto","prevRecto",d=>photoRecto=d);
+brancherPhoto("fileVerso","prevVerso",d=>photoVerso=d);
+
+function remplirClasseurs(sel){
+  $("listeClasseurs").innerHTML=[...new Set([...classeurs.map(c=>c.lettre),...pins.map(p=>p.classeur).filter(Boolean)])].map(n=>`<option value="${esc(n)}">`).join("");
+  if(sel){$("fClasseur").value=sel;$("pClasseur").value=sel;}
+}
+function ouvrirFormulaire(pin=null){
+  pinEnCours=pin;photoRecto=pin?.photo||"";photoVerso=pin?.photo_verso||"";
+  $("formTitle").textContent=pin?"Modifier le pin":"Ajouter un pin";
+  $("prevRecto").innerHTML=photoRecto?`<img src="${photoRecto}" alt="">`:"";
+  $("prevVerso").innerHTML=photoVerso?`<img src="${photoVerso}" alt="">`:"";
+  $("fTitre").value=pin?.titre||"";$("fDescriptif").value=pin?.descriptif||"";$("fHistorique").value=pin?.historique||"";
+  $("fTheme").value=pin?.theme||"";$("fMots").value=pin?.mots_cles||"";$("fAnnee").value=pin?.annee||"";
+  $("fEvenement").value=pin?.evenement||"";$("fValeur").value=pin?.valeur||"";$("fRarete").value=pin?.rarete||"";
+  remplirClasseurs();$("fClasseur").value=pin?.classeur||classeurs[0]?.lettre||"";
+  $("fPage").value=pin?.page||1;$("fEtat").value=pin?.etat||"Parfait";
+  $("fAcqDate").value=pin?.acquisition_date||"";$("fAcqLieu").value=pin?.acquisition_lieu||"";
+  $("fAcqPrix").value=pin?.acquisition_prix||"";$("fAcqEchange").value=pin?.acquisition_echange||"";
+  $("formMsg").className="msg";
+  $("dlgForm").showModal();
+}
+$("btnAdd").onclick=()=>ouvrirFormulaire();
+$("btnCancel").onclick=()=>$("dlgForm").close();
+
+$("btnAnalyse").onclick=async()=>{
+  if(!photoRecto){formMessage("Photographiez d'abord le recto du pin.","err");return;}
+  if(!CONFIGURE){formMessage("Application pas encore branchée à Supabase (voir le guide).","err");return;}
+  const btn=$("btnAnalyse");btn.disabled=true;btn.textContent="Analyse en cours…";
+  try{
+    const r=await fetch(SUPABASE_URL.replace(/\/+$/,"")+"/functions/v1/"+FONCTION_ANALYSE,{
+      method:"POST",headers:headers(),body:JSON.stringify({photo:photoRecto,photo_verso:photoVerso||null})});
+    const j=await r.json();
+    if(!r.ok||j.error)throw new Error(j.error||("fonction "+r.status));
+    $("fTitre").value=j.titre||"";$("fDescriptif").value=j.descriptif||"";$("fHistorique").value=j.historique||"";
+    $("fTheme").value=j.theme||"";$("fMots").value=Array.isArray(j.mots_cles)?j.mots_cles.join(", "):(j.mots_cles||"");
+    $("fAnnee").value=j.annee||"";$("fEvenement").value=j.evenement||"";
+    $("fValeur").value=j.valeur||"";$("fRarete").value=j.rarete||"";
+    const doublon=chercherDoublon(j.titre,j.mots_cles);
+    formMessage(doublon?`Analyse terminée. Attention, doublon possible : « ${doublon.titre} » est déjà au classeur ${doublon.classeur}, page ${doublon.page}.`:"Analyse terminée. Vérifiez et corrigez avant d'enregistrer.",doublon?"err":"ok");
+  }catch(e){formMessage("Analyse impossible : "+e.message+". Vous pouvez remplir la fiche à la main.","err");}
+  btn.disabled=false;btn.textContent="Analyser avec l'IA";
+};
+function chercherDoublon(titre,mots,exclureId){
+  const t=norm(titre);if(!t)return null;
+  const cles=new Set((Array.isArray(mots)?mots:String(mots||"").split(",")).map(x=>norm(String(x).trim())).filter(Boolean));
+  const exclu=exclureId??pinEnCours?.id;
+  return pins.find(p=>String(p.id)!==String(exclu)&&(norm(p.titre)===t||(cles.size&&String(p.mots_cles||"").split(",").filter(x=>cles.has(norm(x.trim()))).length>=3)))||null;
+}
+function doublonsPossibles(){
+  // id -> autre pin ressemblant, pour les pins non encore tranches.
+  const parTitre=new Map(),parMot=new Map(),resultat=new Map();
+  for(const p of pins){
+    const t=norm(p.titre);if(t){if(!parTitre.has(t))parTitre.set(t,[]);parTitre.get(t).push(p);}
+    for(const m of new Set(String(p.mots_cles||"").split(",").map(x=>norm(x.trim())).filter(Boolean))){
+      if(!parMot.has(m))parMot.set(m,[]);parMot.get(m).push(p);
+    }
+  }
+  for(const p of pins){
+    if(p.doublon_statut==="ecarte"||p.doublon_statut==="confirme")continue;
+    const t=norm(p.titre);
+    let autre=t?(parTitre.get(t)||[]).find(x=>String(x.id)!==String(p.id)):null;
+    if(!autre){
+      const compte=new Map();
+      for(const m of new Set(String(p.mots_cles||"").split(",").map(x=>norm(x.trim())).filter(Boolean))){
+        for(const x of parMot.get(m)||[]){
+          if(String(x.id)===String(p.id))continue;
+          compte.set(x,(compte.get(x)||0)+1);
+          if(compte.get(x)>=3){autre=x;break;}
+        }
+        if(autre)break;
+      }
+    }
+    if(autre)resultat.set(String(p.id),autre);
+  }
+  return resultat;
+}
+function badgeDoublon(p,possibles){
+  if(p.doublon_statut==="confirme")return '<span class="badge badge-doublon-confirme">Doublon confirmé</span>';
+  if(p.doublon_statut==="ecarte")return "";
+  return (possibles||doublonsPossibles()).has(String(p.id))?'<span class="badge badge-doublon">Doublon possible</span>':"";
+}
+$("btnSave").onclick=async()=>{
+  const pin={
+    id:pinEnCours?.id||("pin-"+Date.now()+"-"+Math.random().toString(36).slice(2,8)),
+    titre:$("fTitre").value.trim(),descriptif:$("fDescriptif").value.trim(),historique:$("fHistorique").value.trim(),
+    theme:$("fTheme").value.trim(),mots_cles:$("fMots").value.trim(),annee:$("fAnnee").value.trim(),
+    evenement:$("fEvenement").value.trim(),valeur:$("fValeur").value.trim(),rarete:$("fRarete").value.trim(),
+    classeur:$("fClasseur").value.trim(),page:parseInt($("fPage").value,10)||1,etat:$("fEtat").value,
+    position:pinEnCours?.position??null,doublon_statut:pinEnCours?.doublon_statut||"",
+    acquisition_date:$("fAcqDate").value||null,acquisition_lieu:$("fAcqLieu").value.trim(),
+    acquisition_prix:$("fAcqPrix").value.trim(),acquisition_echange:$("fAcqEchange").value.trim(),
+    photo:photoRecto||null,photo_verso:photoVerso||null};
+  if(!pin.titre){formMessage("Donnez au moins un titre au pin.","err");return;}
+  try{
+    await assurerClasseur(pin.classeur);
+    if(pinEnCours)await apiPins("?id=eq."+encodeURIComponent(pin.id),{method:"PATCH",headers:{Prefer:"return=minimal"}},pin);
+    else await apiPins("",{method:"POST",headers:{Prefer:"return=minimal"}},pin);
+    $("dlgForm").close();message("Pin enregistré : classeur "+pin.classeur+", page "+pin.page+".","ok");charger();
+  }catch(e){formMessage("Enregistrement impossible : "+e.message,"err");}
+};
+
+/* ===== Ajout par planche : détection, détourage, enregistrement en lot ===== */
+function plancheMessage(txt,type="info"){const m=$("plancheMsg");m.textContent=txt;m.className="msg show "+type;}
+$("btnPlanche").onclick=()=>{
+  photoPlanche="";pinsPlanche=[];
+  $("prevPlanche").innerHTML="";$("plancheListe").innerHTML="";
+  $("filePlanche").value="";$("plancheMsg").className="msg";
+  $("btnPlancheSave").disabled=true;$("pEtat").value="Parfait";
+  remplirClasseurs();
+  let derniere=null;try{derniere=JSON.parse(localStorage.getItem("pins-alain-derniere-planche")||"null");}catch(e){}
+  $("pClasseur").value=derniere?.classeur||classeurs[0]?.lettre||"";
+  $("pPage").value=derniere?.page?Number(derniere.page)+1:1;
+  $("dlgPlanche").showModal();
+};
+$("btnPlancheCancel").onclick=()=>$("dlgPlanche").close();
+$("filePlanche").addEventListener("change",async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    photoPlanche=await lirePhoto(f,1800);pinsPlanche=[];
+    $("prevPlanche").innerHTML=`<img src="${photoPlanche}" alt="Aperçu de la planche">`;
+    $("plancheListe").innerHTML="";$("btnPlancheSave").disabled=true;
+    plancheMessage("Photo prête. Appuyez sur « Analyser la planche avec l'IA ».","ok");
+  }catch{plancheMessage("Impossible de lire cette photo. Essayez-en une autre.","err");}
+});
+function chargerImage(src){return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=reject;img.src=src;});}
+async function detourerPin(img,cadre){
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  let x0=clamp(Number(cadre?.x_min)||0,0,1000)/1000*img.width;
+  let y0=clamp(Number(cadre?.y_min)||0,0,1000)/1000*img.height;
+  let x1=clamp(Number(cadre?.x_max)||0,0,1000)/1000*img.width;
+  let y1=clamp(Number(cadre?.y_max)||0,0,1000)/1000*img.height;
+  if(x1<x0)[x0,x1]=[x1,x0];if(y1<y0)[y0,y1]=[y1,y0];
+  const mx=Math.max(6,(x1-x0)*0.08),my=Math.max(6,(y1-y0)*0.08);
+  x0=clamp(x0-mx,0,img.width);y0=clamp(y0-my,0,img.height);
+  x1=clamp(x1+mx,0,img.width);y1=clamp(y1+my,0,img.height);
+  const w=Math.max(1,x1-x0),h=Math.max(1,y1-y0);
+  const r=Math.min(1,700/Math.max(w,h));
+  const c=document.createElement("canvas");c.width=Math.round(w*r);c.height=Math.round(h*r);
+  c.getContext("2d").drawImage(img,x0,y0,w,h,0,0,c.width,c.height);
+  return c.toDataURL("image/jpeg",0.85);
+}
+function rendrePlanche(){
+  const champ=(i,nom,label,valeur,long=false)=>`<label>${label}</label>`+(long
+    ?`<textarea data-planche="${i}" data-champ="${nom}">${esc(valeur||"")}</textarea>`
+    :`<input type="text" data-planche="${i}" data-champ="${nom}" value="${esc(valeur||"")}">`);
+  $("plancheListe").innerHTML=pinsPlanche.map((p,i)=>{
+    const doublon=chercherDoublon(p.titre,p.mots_cles);
+    return `<div class="planche-pin ${p.garder?"":"off"}">
+    <div class="tete"><img src="${p.photo}" alt="Pin détouré ${i+1}">
+    <div><label class="garder"><input type="checkbox" data-planche="${i}" data-champ="garder" ${p.garder?"checked":""}> Garder ce pin</label>
+    <p><small>Pin ${i+1} de la planche</small></p>
+    ${doublon?`<p class="doublon">Doublon possible : « ${esc(doublon.titre)} » est déjà au classeur ${esc(doublon.classeur)}, page ${esc(doublon.page)}. Décochez-le si c'est le même.</p>`:""}
+    </div></div>
+    ${champ(i,"titre","Titre",p.titre)}
+    ${champ(i,"descriptif","Descriptif détaillé",p.descriptif,true)}
+    ${champ(i,"historique","Historique",p.historique,true)}
+    <div class="row"><div>${champ(i,"theme","Thème",p.theme)}</div><div>${champ(i,"mots_cles","Mots-clés (séparés par des virgules)",p.mots_cles)}</div></div>
+    <div class="row"><div>${champ(i,"annee","Année",p.annee)}</div><div>${champ(i,"evenement","Événement d'origine",p.evenement)}</div></div>
+    <div class="row"><div>${champ(i,"valeur","Valeur estimée",p.valeur)}</div><div>${champ(i,"rarete","Rareté estimée",p.rarete)}</div></div>
+    </div>`;
+  }).join("");
+  const n=pinsPlanche.filter(p=>p.garder).length;
+  $("btnPlancheSave").disabled=n===0;
+  $("btnPlancheSave").textContent=n?`Enregistrer les ${n} pin(s) coché(s)`:"Enregistrer les pins cochés";
+}
+$("plancheListe").addEventListener("input",e=>{
+  const el=e.target,i=Number(el.dataset.planche),nom=el.dataset.champ;
+  if(!nom||!pinsPlanche[i])return;
+  pinsPlanche[i][nom]=nom==="garder"?el.checked:el.value;
+  if(nom==="garder")rendrePlanche();
+});
+$("btnAnalysePlanche").onclick=async()=>{
+  if(!photoPlanche){plancheMessage("Photographiez d'abord la planche de pins.","err");return;}
+  if(!CONFIGURE){plancheMessage("Application pas encore branchée à Supabase (voir le guide).","err");return;}
+  const classeurVise=$("pClasseur").value.trim(),pageVisee=parseInt($("pPage").value,10)||1;
+  if(classeurVise){
+    const deja=pins.filter(p=>String(p.classeur||"").toLowerCase()===classeurVise.toLowerCase()&&Number(p.page)===pageVisee).length;
+    if(deja&&!confirm("Attention : il y a déjà "+deja+" pin(s) au classeur "+classeurVise+", page "+pageVisee+". Tu es sûr de vouloir analyser cette planche ?"))return;
+  }
+  const btn=$("btnAnalysePlanche");btn.disabled=true;btn.textContent="Analyse de la planche en cours…";
+  try{
+    const r=await fetch(SUPABASE_URL.replace(/\/+$/,"")+"/functions/v1/"+FONCTION_ANALYSE,{
+      method:"POST",headers:headers(),body:JSON.stringify({mode:"planche",photo:photoPlanche})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||j.error)throw new Error(j.error||("fonction "+r.status));
+    if(!Array.isArray(j.pins)||!j.pins.length)throw new Error("aucun pin repéré sur la photo");
+    const img=await chargerImage(photoPlanche);
+    pinsPlanche=[];
+    let positionPlanche=0;
+    for(const p of j.pins){
+      pinsPlanche.push({
+        garder:true,position:++positionPlanche,
+        titre:String(p.titre||""),descriptif:String(p.descriptif||""),historique:String(p.historique||""),
+        theme:String(p.theme||""),mots_cles:Array.isArray(p.mots_cles)?p.mots_cles.join(", "):String(p.mots_cles||""),
+        annee:String(p.annee||""),evenement:String(p.evenement||""),valeur:String(p.valeur||""),rarete:String(p.rarete||""),
+        photo:await detourerPin(img,p.cadre)});
+    }
+    rendrePlanche();
+    plancheMessage(pinsPlanche.length+" pin(s) repéré(s) et détouré(s), dans l'ordre de la planche (haut à gauche vers bas à droite). Vérifiez chaque fiche, décochez ceux à ne pas garder, puis enregistrez.","ok");
+  }catch(e){plancheMessage("Analyse de la planche impossible : "+e.message+". Reprenez la photo bien de face, avec tous les pins visibles, puis réessayez.","err");}
+  btn.disabled=false;btn.textContent="Analyser la planche avec l'IA";
+};
+$("btnPlancheSave").onclick=async()=>{
+  const aGarder=pinsPlanche.filter(p=>p.garder);
+  if(!aGarder.length){plancheMessage("Cochez au moins un pin à enregistrer.","err");return;}
+  const sansTitre=aGarder.findIndex(p=>!p.titre.trim());
+  if(sansTitre>=0){plancheMessage("Donnez un titre au pin coché n° "+(sansTitre+1)+" avant d'enregistrer.","err");return;}
+  const doublons=aGarder.map(p=>chercherDoublon(p.titre,p.mots_cles)).filter(Boolean);
+  if(doublons.length&&!confirm(doublons.length+" doublon(s) possible(s) déjà dans la collection. Enregistrer quand même les pins cochés ?"))return;
+  const classeur=$("pClasseur").value.trim(),page=parseInt($("pPage").value,10)||1,etat=$("pEtat").value;
+  const lot=aGarder.map((p,i)=>({
+    id:"pin-"+Date.now()+"-"+i+"-"+Math.random().toString(36).slice(2,8),
+    titre:p.titre.trim(),descriptif:p.descriptif.trim(),historique:p.historique.trim(),
+    theme:p.theme.trim(),mots_cles:p.mots_cles.trim(),annee:p.annee.trim(),evenement:p.evenement.trim(),
+    valeur:p.valeur.trim(),rarete:p.rarete.trim(),classeur,page,etat,position:p.position??(i+1),doublon_statut:"",
+    acquisition_date:null,acquisition_lieu:"",acquisition_prix:"",acquisition_echange:"",
+    photo:p.photo||null,photo_verso:null}));
+  const btn=$("btnPlancheSave");btn.disabled=true;btn.textContent="Enregistrement en cours…";
+  try{
+    await assurerClasseur(classeur);
+    await apiPins("",{method:"POST",headers:{Prefer:"return=minimal"}},lot);
+    try{localStorage.setItem("pins-alain-derniere-planche",JSON.stringify({classeur,page}));}catch(e){}
+    $("dlgPlanche").close();
+    message(lot.length+" pin(s) enregistré(s) : classeur "+classeur+", page "+page+".","ok");charger();
+  }catch(e){plancheMessage("Enregistrement impossible : "+e.message,"err");rendrePlanche();}
+};
+
+let detailId=null;
+function blocDoublon(p){
+  if(p.doublon_statut==="confirme")return '<p class="doublon" style="color:var(--danger);font-weight:700">Doublon confirmé.</p><div class="doublon-actions"><button class="btn" data-doublon-statut="">Annuler la confirmation</button></div>';
+  if(p.doublon_statut==="ecarte")return "";
+  const autre=doublonsPossibles().get(String(p.id));
+  if(!autre)return "";
+  return `<p style="color:var(--danger);font-weight:700">Doublon possible : « ${esc(autre.titre)} » est déjà au classeur ${esc(autre.classeur)}, page ${esc(autre.page)}.</p>
+  <div class="doublon-actions"><button class="btn" data-doublon-statut="confirme">C'est un doublon</button><button class="btn" data-doublon-statut="ecarte">Ce n'est pas un doublon</button></div>`;
+}
+async function definirStatutDoublon(statut){
+  const p=pins.find(x=>x.id===detailId);if(!p)return;
+  try{
+    await api("pins_alain","?id=eq."+encodeURIComponent(p.id),{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({doublon_statut:statut})});
+    p.doublon_statut=statut;rendre();ouvrirDetail(p.id);
+    message(statut==="confirme"?"Pin marqué comme doublon confirmé.":statut==="ecarte"?"Pin écarté des possibles doublons.":"Confirmation de doublon annulée.","ok");
+  }catch(e){message("Impossible d'enregistrer ce choix (migration SQL lancée ?) : "+e.message,"err");}
+}
+function ouvrirDetail(id){
+  const p=pins.find(x=>x.id===id);if(!p)return;detailId=id;
+  const ligne=(k,v)=>v?`<p><strong>${k} :</strong> ${esc(v)}</p>`:"";
+  $("detailBody").innerHTML=`<h2>${esc(p.titre||"Pin sans titre")}</h2>
+  ${p.photo?`<img class="main" src="${p.photo}" alt="">`:""}
+  ${p.photo_verso?`<img class="main" src="${p.photo_verso}" alt="Verso" style="margin-top:10px">`:""}
+  <p><span class="badge">Classeur ${esc(p.classeur||"?")} · page ${esc(p.page??"?")}</span>${p.theme?`<span class="badge">${esc(p.theme)}</span>`:""}${badgeDoublon(p)}</p>
+  ${blocDoublon(p)}
+  ${ligne("Descriptif",p.descriptif)}${ligne("Historique",p.historique)}${ligne("Mots-clés",p.mots_cles)}
+  ${ligne("Année",p.annee)}${ligne("Événement",p.evenement)}${ligne("Valeur estimée",p.valeur)}
+  ${ligne("Rareté estimée",p.rarete)}${ligne("État",p.etat)}
+  ${ligne("Acquis le",p.acquisition_date)}${ligne("Lieu d'acquisition",p.acquisition_lieu)}
+  ${ligne("Prix payé",p.acquisition_prix)}${ligne("Échange avec",p.acquisition_echange)}`;
+  document.querySelectorAll("[data-doublon-statut]").forEach(b=>b.onclick=()=>definirStatutDoublon(b.dataset.doublonStatut));
+  if(!$("dlgDetail").open)$("dlgDetail").showModal();
+}
+$("btnCloseDetail").onclick=()=>$("dlgDetail").close();
+$("btnEdit").onclick=()=>{const p=pins.find(x=>x.id===detailId);$("dlgDetail").close();ouvrirFormulaire(p);};
+$("btnDelete").onclick=async()=>{
+  const p=pins.find(x=>x.id===detailId);
+  if(!confirm("Supprimer définitivement « "+(p?.titre||"ce pin")+" » ?"))return;
+  await api("pins_alain","?id=eq."+encodeURIComponent(detailId),{method:"DELETE"});
+  $("dlgDetail").close();message("Pin supprimé.","ok");charger();
+};
+
+
+async function partagerOuTelecharger(blob,nom){
+  const fichier=new File([blob],nom,{type:blob.type});
+  if(navigator.canShare&&navigator.canShare({files:[fichier]})){
+    try{await navigator.share({files:[fichier],title:nom});message("Fichier prêt à partager : "+nom,"ok");return;}
+    catch(e){if(e.name==="AbortError")return;}
+  }
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=nom;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  message("Fichier téléchargé : "+nom,"ok");
+}
+$("btnCsv").onclick=()=>{
+  const cols=["titre","theme","mots_cles","annee","evenement","valeur","rarete","classeur","page","etat","descriptif","historique","acquisition_date","acquisition_lieu","acquisition_prix","acquisition_echange"];
+  const cell=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+  const csv="\ufeff"+cols.join(";")+"\n"+pins.map(p=>cols.map(c=>cell(p[c])).join(";")).join("\n");
+  partagerOuTelecharger(new Blob([csv],{type:"text/csv;charset=utf-8"}),"collection-de-pins.csv");
+};
+$("btnPdf").onclick=()=>{
+  const lignes=["Collection de pins — "+pins.length+" pin(s)",""];
+  for(const p of pins){
+    lignes.push(p.titre||"Pin sans titre");
+    lignes.push("Classeur "+(p.classeur||"?")+" - page "+(p.page??"?")+(p.theme?" - "+p.theme:"")+(p.annee?" - "+p.annee:""));
+    if(p.descriptif)lignes.push(p.descriptif);
+    if(p.historique)lignes.push(p.historique);
+    if(p.valeur||p.rarete)lignes.push("Valeur : "+(p.valeur||"-")+" | Rarete : "+(p.rarete||"-"));
+    lignes.push("");
+  }
+  partagerOuTelecharger(new Blob([pdfTexte(lignes)],{type:"application/pdf"}),"collection-de-pins.pdf");
+};
+function pdfTexte(lignes){
+  const propre=s=>String(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^\x20-\x7e]/g," ").replace(/\\/g,"\\\\").replace(/\(/g,"\\(").replace(/\)/g,"\\)");
+  const coupe=[];for(const l of lignes){let reste=propre(l);if(!reste){coupe.push("");continue;}while(reste.length>95){let i=reste.lastIndexOf(" ",95);if(i<40)i=95;coupe.push(reste.slice(0,i));reste=reste.slice(i).trim();}coupe.push(reste);}
+  const pages=[];for(let i=0;i<coupe.length;i+=46)pages.push(coupe.slice(i,i+46));
+  if(!pages.length)pages.push(["Collection de pins"]);
+  let objets=["<< /Type /Catalog /Pages 2 0 R >>"];
+  const kids=pages.map((_,i)=>(4+i*2)+" 0 R").join(" ");
+  objets.push("<< /Type /Pages /Kids ["+kids+"] /Count "+pages.length+" >>");
+  objets.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+  pages.forEach((page,i)=>{
+    const contenu="BT /F1 11 Tf 48 792 Td 15 TL "+page.map(l=>"("+l+") Tj T*").join(" ")+" ET";
+    objets.push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents "+(5+i*2)+" 0 R >>");
+    objets.push("<< /Length "+contenu.length+" >>\nstream\n"+contenu+"\nendstream");
+  });
+  let pdf="%PDF-1.4\n";const offsets=[];
+  objets.forEach((o,i)=>{offsets.push(pdf.length);pdf+=(i+1)+" 0 obj\n"+o+"\nendobj\n";});
+  const xref=pdf.length;
+  pdf+="xref\n0 "+(objets.length+1)+"\n0000000000 65535 f \n";
+  for(const off of offsets)pdf+=String(off).padStart(10,"0")+" 00000 n \n";
+  pdf+="trailer\n<< /Size "+(objets.length+1)+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF";
+  return pdf;
+}
+charger();
+setInterval(()=>{if(CONFIGURE&&!document.querySelector("dialog[open]"))charger();},30000);
+</script>
+</body>
+</html>
