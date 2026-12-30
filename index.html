@@ -162,6 +162,7 @@ const FONCTION_ANALYSE = "fonction-analyser-pin-txt";
 /* ============================================================ */
 
 const CONFIGURE = SUPABASE_URL.startsWith("https://") && !SUPABASE_ANON_KEY.includes("À REMPLACER");
+let photoRectoModifiee=false, photoVersoModifiee=false;
 let pins=[], classeurs=[], filtreCat="", filtreGuide="", filtreDoublons=false, themesOuverts=false, pinEnCours=null, photoRecto="", photoVerso="", photoPlanche="", pinsPlanche=[];
 let rechercheIA={ids:null,explication:"",historique:[]};
 const CATEGORIES_GUIDEES=[
@@ -215,9 +216,9 @@ async function apiPins(suffix,options,corps){
   catch(e){
     // Repli si la migration du 30 decembre n'a pas encore ete lancee :
     // on reessaie sans les nouvelles colonnes.
-    if(!/position|doublon_statut|column|schema cache/i.test(e.message))throw e;
-    const propre=Array.isArray(corps)?corps.map(({position,doublon_statut,...reste})=>reste)
-      :(()=>{const {position,doublon_statut,...reste}=corps;return reste;})();
+    if(!/position|doublon_statut|photo_cle|photo_verso_cle|vignette_cle|column|schema cache/i.test(e.message))throw e;
+    const sansNouvelles=({position,doublon_statut,photo_cle,photo_verso_cle,vignette_cle,...reste})=>reste;
+    const propre=Array.isArray(corps)?corps.map(sansNouvelles):sansNouvelles(corps);
     return api("pins_alain",suffix,{...options,body:JSON.stringify(propre)});
   }
 }
@@ -228,6 +229,88 @@ async function assurerClasseur(nom){
   catch(e){/* deja cree entre-temps : sans gravite */}
   classeurs.push({lettre:n,nom:""});
 }
+
+/* ===== Photos sur Backblaze B2 (compartiment prive) =====
+   La page ne connait aucune cle B2 : la fonction Supabase signe des URL
+   temporaires d'envoi et de lecture. Liste = vignette legere, fiche =
+   photo pleine qualite. Tout echec retombe sur l'ancien base64. */
+const urlsSignees=new Map(); // cle -> {url, expire}
+async function demanderUrlsSignees(mode,cles){
+  const uniques=[...new Set(cles.filter(Boolean))];
+  const manquantes=uniques.filter(c=>{const e=urlsSignees.get(c);return !e||e.expire<Date.now()+60000;});
+  if(manquantes.length){
+    const r=await fetch(SUPABASE_URL.replace(/\/+$/,"")+"/functions/v1/"+FONCTION_ANALYSE,{
+      method:"POST",headers:headers(),body:JSON.stringify({mode,cles:manquantes})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||j.error)throw new Error(j.error||("fonction "+r.status));
+    const expire=Date.now()+(Number(j.expire_dans)||3600)*1000;
+    for(const [cle,url] of Object.entries(j.urls||{}))urlsSignees.set(cle,{url,expire});
+  }
+  return Object.fromEntries(uniques.map(c=>[c,urlsSignees.get(c)?.url]).filter(([,u])=>u));
+}
+async function redimensionner(dataUrl,max,qualite=0.82){
+  const img=await chargerImage(dataUrl);
+  const r=Math.min(1,max/Math.max(img.width,img.height));
+  if(r>=1&&qualite>=0.82)return dataUrl;
+  const c=document.createElement("canvas");
+  c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  return c.toDataURL("image/jpeg",qualite);
+}
+async function televerserB2(cle,dataUrl){
+  const urls=await demanderUrlsSignees("signer-envoi",[cle]);
+  if(!urls[cle])throw new Error("URL d'envoi refusee");
+  const blob=await (await fetch(dataUrl)).blob();
+  const r=await fetch(urls[cle],{method:"PUT",headers:{"Content-Type":"image/jpeg"},body:blob});
+  if(!r.ok)throw new Error("envoi B2 "+r.status);
+}
+// Renvoie les champs photo a enregistrer : cles B2 si l'envoi reussit,
+// sinon base64 comme avant (jamais de pin perdu).
+async function preparerPhotosB2(pinId,recto,verso,existant=null){
+  // Une photo non data: (URL signee d'un pin B2 deja enregistre) n'est
+  // jamais re-enregistree telle quelle : on garde les champs existants.
+  const garde=(v,champ,cle)=>v&&v.startsWith("data:")?null:(existant?existant[champ]||null:null);
+  const repli={photo:recto&&recto.startsWith("data:")?recto:garde(recto,"photo"),
+    photo_verso:verso&&verso.startsWith("data:")?verso:garde(verso,"photo_verso"),
+    photo_cle:existant?.photo_cle||null,photo_verso_cle:existant?.photo_verso_cle||null,
+    vignette_cle:existant?.vignette_cle||null};
+  if(!recto||!recto.startsWith("data:"))return repli;
+  try{
+    const pleine=await redimensionner(recto,1100);
+    const vignette=await redimensionner(recto,320,0.75);
+    const clePhoto="pins/"+pinId+"/photo.jpg",cleVignette="pins/"+pinId+"/vignette.jpg";
+    await televerserB2(clePhoto,pleine);
+    await televerserB2(cleVignette,vignette);
+    let cleVerso=null;
+    if(verso&&verso.startsWith("data:")){
+      cleVerso="pins/"+pinId+"/verso.jpg";
+      await televerserB2(cleVerso,await redimensionner(verso,1100));
+    }
+    return {photo:null,photo_verso:null,photo_cle:clePhoto,photo_verso_cle:cleVerso,vignette_cle:cleVignette};
+  }catch(e){return repli;}
+}
+function srcVignette(p){return p.photo||urlsSignees.get(p.vignette_cle)?.url||urlsSignees.get(p.photo_cle)?.url||"";}
+async function resoudreVignettes(liste){
+  const cles=liste.filter(p=>!p.photo).map(p=>p.vignette_cle||p.photo_cle).filter(Boolean);
+  if(!cles.length)return;
+  try{
+    const urls=await demanderUrlsSignees("signer-lecture",cles);
+    document.querySelectorAll("img[data-cle-vignette]").forEach(img=>{
+      const u=urls[img.dataset.cleVignette];if(u&&!img.src)img.src=u;
+    });
+  }catch(e){/* vignettes absentes, les fiches restent ouvrables */}
+}
+async function resoudrePhotoFiche(p){
+  const cles=[!p.photo?p.photo_cle:null,!p.photo_verso?p.photo_verso_cle:null].filter(Boolean);
+  if(!cles.length)return;
+  try{
+    const urls=await demanderUrlsSignees("signer-lecture",cles);
+    document.querySelectorAll("img[data-cle-fiche]").forEach(img=>{
+      const u=urls[img.dataset.cleFiche];if(u&&!img.src)img.src=u;
+    });
+  }catch(e){/* photo pleine indisponible pour le moment */}
+}
+
 function categories(){
   const map=new Map();
   for(const p of pins){for(const c of [p.theme,...String(p.mots_cles||"").split(",")]){const k=String(c||"").trim();if(k)map.set(k,(map.get(k)||0)+1);}}
@@ -272,8 +355,9 @@ function rendre(){
   $("empty").hidden=liste.length>0;
   $("empty").textContent=pins.length?"Aucun pin ne correspond à cette recherche. Essayez un autre thème, un autre mot, ou décrivez autrement ce que vous cherchez.":"Aucun pin pour l'instant. Ajoutez un pin en recto / verso, ou une planche entière de pins.";
   const possibles=doublonsPossibles();
-  $("grid").innerHTML=liste.map(p=>`<button class="card" data-pin="${esc(p.id)}">${p.photo?`<img src="${p.photo}" alt="">`:""}<div class="body"><h3>${esc(p.titre||"Pin sans titre")}</h3><p>${esc(p.descriptif||"")}</p><span class="badge">Classeur ${esc(p.classeur||"?")} · page ${esc(p.page??"?")}</span>${p.theme?`<span class="badge">${esc(p.theme)}</span>`:""}${p.annee?`<span class="badge">${esc(p.annee)}</span>`:""}${badgeDoublon(p,possibles)}</div></button>`).join("");
+  $("grid").innerHTML=liste.map(p=>`<button class="card" data-pin="${esc(p.id)}">${(p.photo||p.vignette_cle||p.photo_cle)?`<img loading="lazy" data-cle-vignette="${esc(p.vignette_cle||p.photo_cle||"")}" src="${esc(srcVignette(p))}" alt="">`:""}<div class="body"><h3>${esc(p.titre||"Pin sans titre")}</h3><p>${esc(p.descriptif||"")}</p><span class="badge">Classeur ${esc(p.classeur||"?")} · page ${esc(p.page??"?")}</span>${p.theme?`<span class="badge">${esc(p.theme)}</span>`:""}${p.annee?`<span class="badge">${esc(p.annee)}</span>`:""}${badgeDoublon(p,possibles)}</div></button>`).join("");
   document.querySelectorAll("[data-pin]").forEach(b=>b.onclick=()=>ouvrirDetail(b.dataset.pin));
+  resoudreVignettes(liste);
 }
 $("btnThemesCollection").onclick=()=>{themesOuverts=!themesOuverts;rendre();};
 $("btnDoublons").onclick=()=>{filtreDoublons=!filtreDoublons;if(filtreDoublons)effacerRechercheIA();rendre();};
@@ -354,15 +438,15 @@ function brancherPhoto(inputId,prevId,setter){
     $(prevId).innerHTML=`<img src="${data}" alt="Aperçu">`;
   });
 }
-brancherPhoto("fileRecto","prevRecto",d=>photoRecto=d);
-brancherPhoto("fileVerso","prevVerso",d=>photoVerso=d);
+brancherPhoto("fileRecto","prevRecto",d=>{photoRecto=d;photoRectoModifiee=true;});
+brancherPhoto("fileVerso","prevVerso",d=>{photoVerso=d;photoVersoModifiee=true;});
 
 function remplirClasseurs(sel){
   $("listeClasseurs").innerHTML=[...new Set([...classeurs.map(c=>c.lettre),...pins.map(p=>p.classeur).filter(Boolean)])].map(n=>`<option value="${esc(n)}">`).join("");
   if(sel){$("fClasseur").value=sel;$("pClasseur").value=sel;}
 }
 function ouvrirFormulaire(pin=null){
-  pinEnCours=pin;photoRecto=pin?.photo||"";photoVerso=pin?.photo_verso||"";
+  pinEnCours=pin;photoRecto=pin?.photo||"";photoVerso=pin?.photo_verso||"";photoRectoModifiee=false;photoVersoModifiee=false;
   $("formTitle").textContent=pin?"Modifier le pin":"Ajouter un pin";
   $("prevRecto").innerHTML=photoRecto?`<img src="${photoRecto}" alt="">`:"";
   $("prevVerso").innerHTML=photoVerso?`<img src="${photoVerso}" alt="">`:"";
@@ -375,6 +459,12 @@ function ouvrirFormulaire(pin=null){
   $("fAcqPrix").value=pin?.acquisition_prix||"";$("fAcqEchange").value=pin?.acquisition_echange||"";
   $("formMsg").className="msg";
   $("dlgForm").showModal();
+  if(pin&&(!photoRecto&&pin.photo_cle||!photoVerso&&pin.photo_verso_cle)){
+    demanderUrlsSignees("signer-lecture",[pin.photo_cle,pin.photo_verso_cle].filter(Boolean)).then(urls=>{
+      if(!photoRecto&&urls[pin.photo_cle]){photoRecto=urls[pin.photo_cle];$("prevRecto").innerHTML=`<img src="${photoRecto}" alt="">`;}
+      if(!photoVerso&&urls[pin.photo_verso_cle]){photoVerso=urls[pin.photo_verso_cle];$("prevVerso").innerHTML=`<img src="${photoVerso}" alt="">`;}
+    }).catch(()=>{});
+  }
 }
 $("btnAdd").onclick=()=>ouvrirFormulaire();
 $("btnCancel").onclick=()=>$("dlgForm").close();
@@ -446,14 +536,26 @@ $("btnSave").onclick=async()=>{
     position:pinEnCours?.position??null,doublon_statut:pinEnCours?.doublon_statut||"",
     acquisition_date:$("fAcqDate").value||null,acquisition_lieu:$("fAcqLieu").value.trim(),
     acquisition_prix:$("fAcqPrix").value.trim(),acquisition_echange:$("fAcqEchange").value.trim(),
-    photo:photoRecto||null,photo_verso:photoVerso||null};
+    photo:photoRecto||null,photo_verso:photoVerso||null,photo_cle:null,photo_verso_cle:null,vignette_cle:null};
   if(!pin.titre){formMessage("Donnez au moins un titre au pin.","err");return;}
+  const btnSave=$("btnSave");btnSave.disabled=true;btnSave.textContent="Enregistrement en cours…";
   try{
+    if(pinEnCours&&!photoRectoModifiee&&!photoVersoModifiee&&(pinEnCours.photo_cle||pinEnCours.photo)){
+      // Photos inchangees : on garde les cles B2 (ou l'ancien base64) telles quelles.
+      pin.photo=pinEnCours.photo||null;pin.photo_verso=pinEnCours.photo_verso||null;
+      pin.photo_cle=pinEnCours.photo_cle||null;pin.photo_verso_cle=pinEnCours.photo_verso_cle||null;
+      pin.vignette_cle=pinEnCours.vignette_cle||null;
+    }else{
+      Object.assign(pin,await preparerPhotosB2(pin.id,
+        photoRectoModifiee||!pinEnCours?photoRecto:(pinEnCours.photo||photoRecto),
+        photoVersoModifiee||!pinEnCours?photoVerso:(pinEnCours.photo_verso||photoVerso),pinEnCours));
+    }
     await assurerClasseur(pin.classeur);
     if(pinEnCours)await apiPins("?id=eq."+encodeURIComponent(pin.id),{method:"PATCH",headers:{Prefer:"return=minimal"}},pin);
     else await apiPins("",{method:"POST",headers:{Prefer:"return=minimal"}},pin);
     $("dlgForm").close();message("Pin enregistré : classeur "+pin.classeur+", page "+pin.page+".","ok");charger();
   }catch(e){formMessage("Enregistrement impossible : "+e.message,"err");}
+  btnSave.disabled=false;btnSave.textContent="Enregistrer le pin";
 };
 
 /* ===== Ajout par planche : détection, détourage, enregistrement en lot ===== */
@@ -571,10 +673,16 @@ $("btnPlancheSave").onclick=async()=>{
     theme:p.theme.trim(),mots_cles:p.mots_cles.trim(),annee:p.annee.trim(),evenement:p.evenement.trim(),
     valeur:p.valeur.trim(),rarete:p.rarete.trim(),classeur,page,etat,position:p.position??(i+1),doublon_statut:"",
     acquisition_date:null,acquisition_lieu:"",acquisition_prix:"",acquisition_echange:"",
-    photo:p.photo||null,photo_verso:null}));
+    photo:p.photo||null,photo_verso:null,photo_cle:null,photo_verso_cle:null,vignette_cle:null,_source:p.photo}));
   const btn=$("btnPlancheSave");btn.disabled=true;btn.textContent="Enregistrement en cours…";
   try{
     await assurerClasseur(classeur);
+    let fait=0;
+    for(const pin of lot){
+      btn.textContent="Envoi des photos "+(++fait)+" / "+lot.length+"…";
+      Object.assign(pin,await preparerPhotosB2(pin.id,pin._source,null));
+      delete pin._source;
+    }
     await apiPins("",{method:"POST",headers:{Prefer:"return=minimal"}},lot);
     try{localStorage.setItem("pins-alain-derniere-planche",JSON.stringify({classeur,page}));}catch(e){}
     $("dlgPlanche").close();
@@ -603,8 +711,8 @@ function ouvrirDetail(id){
   const p=pins.find(x=>x.id===id);if(!p)return;detailId=id;
   const ligne=(k,v)=>v?`<p><strong>${k} :</strong> ${esc(v)}</p>`:"";
   $("detailBody").innerHTML=`<h2>${esc(p.titre||"Pin sans titre")}</h2>
-  ${p.photo?`<img class="main" src="${p.photo}" alt="">`:""}
-  ${p.photo_verso?`<img class="main" src="${p.photo_verso}" alt="Verso" style="margin-top:10px">`:""}
+  ${(p.photo||p.photo_cle)?`<img class="main" data-cle-fiche="${esc(p.photo_cle||"")}" src="${esc(p.photo||urlsSignees.get(p.photo_cle)?.url||"")}" alt="">`:""}
+  ${(p.photo_verso||p.photo_verso_cle)?`<img class="main" data-cle-fiche="${esc(p.photo_verso_cle||"")}" src="${esc(p.photo_verso||urlsSignees.get(p.photo_verso_cle)?.url||"")}" alt="Verso" style="margin-top:10px">`:""}
   <p><span class="badge">Classeur ${esc(p.classeur||"?")} · page ${esc(p.page??"?")}</span>${p.theme?`<span class="badge">${esc(p.theme)}</span>`:""}${badgeDoublon(p)}</p>
   ${blocDoublon(p)}
   ${ligne("Descriptif",p.descriptif)}${ligne("Historique",p.historique)}${ligne("Mots-clés",p.mots_cles)}
@@ -614,6 +722,7 @@ function ouvrirDetail(id){
   ${ligne("Prix payé",p.acquisition_prix)}${ligne("Échange avec",p.acquisition_echange)}`;
   document.querySelectorAll("[data-doublon-statut]").forEach(b=>b.onclick=()=>definirStatutDoublon(b.dataset.doublonStatut));
   if(!$("dlgDetail").open)$("dlgDetail").showModal();
+  resoudrePhotoFiche(p);
 }
 $("btnCloseDetail").onclick=()=>$("dlgDetail").close();
 $("btnEdit").onclick=()=>{const p=pins.find(x=>x.id===detailId);$("dlgDetail").close();ouvrirFormulaire(p);};
