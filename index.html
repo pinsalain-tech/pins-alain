@@ -61,6 +61,10 @@ small{color:var(--muted)}
 .reanalyse .avant-apres{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:560px){.reanalyse .avant-apres{grid-template-columns:1fr}}
 .reanalyse .version{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px}
 .reanalyse .version h4{margin:0 0 6px}
+.reanalyse textarea{background:var(--surface)}
+.vocal-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.vocal-etat{flex:1 1 220px;color:var(--muted)}
+.vocal-etat.ecoute{color:var(--danger);font-weight:700}
 </style>
 </head>
 <body>
@@ -724,7 +728,7 @@ async function definirStatutDoublon(statut){
     message(statut==="confirme"?"Pin marqué comme doublon confirmé.":statut==="ecarte"?"Pin écarté des possibles doublons.":"Confirmation de doublon annulée.","ok");
   }catch(e){message("Impossible d'enregistrer ce choix (migration SQL lancée ?) : "+e.message,"err");}
 }
-let reanalyseEnCours=false,propositionReanalyse=null;
+let reanalyseEnCours=false,propositionReanalyse=null,remarqueReanalyse="",dicteeReanalyse=null;
 function detailMessage(txt,type="info"){const m=$("detailMsg");if(!m)return;m.textContent=txt;m.className="msg show "+type;}
 function blobEnDataUrl(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob);});}
 // Photo du pin en base64 pour l'analyse : directe si deja en base64,
@@ -744,6 +748,7 @@ function rendrePropositionReanalyse(p){
   const n=propositionReanalyse;
   const ligne=(k,v)=>v?`<p><strong>${k} :</strong> ${esc(v)}</p>`:"";
   zone.innerHTML=`<div class="reanalyse"><h3>Nouvelle analyse approfondie</h3>
+  ${remarqueReanalyse?`<p><strong>Votre remarque :</strong> ${esc(remarqueReanalyse)}</p>`:""}
   <p>Comparez, puis choisissez. Rien n'est encore enregistré.</p>
   <div class="avant-apres">
   <div class="version"><h4>Fiche actuelle</h4>${ligne("Titre",p.titre)}${ligne("Descriptif",p.descriptif)}${ligne("Thème",p.theme)}${ligne("Année",p.annee)}</div>
@@ -774,28 +779,115 @@ async function appliquerReanalyse(p){
     detailMessage("Enregistrement impossible : "+e.message+". La fiche n'a pas été modifiée.","err");
   }
 }
-async function relancerAnalyseApprofondie(){
+function arreterDicteeReanalyse(){
+  if(dicteeReanalyse){try{dicteeReanalyse.stop();}catch(e){} dicteeReanalyse=null;}
+}
+function ouvrirZoneRemarqueReanalyse(){
   const p=pins.find(x=>x.id===detailId);if(!p||reanalyseEnCours)return;
   if(!p.photo&&!p.photo_cle){detailMessage("Ce pin n'a pas de photo enregistrée : impossible de relancer l'analyse. Ajoutez d'abord une photo avec « Modifier ».","err");return;}
   if(!CONFIGURE){detailMessage("Application pas encore branchée à Supabase (voir le guide).","err");return;}
-  if(!confirm("Relancer une analyse approfondie de ce pin ? Vous verrez le nouveau descriptif avant de choisir de remplacer l'ancien."))return;
+  arreterDicteeReanalyse();
+  propositionReanalyse=null;remarqueReanalyse="";
+  const zone=$("reanalyseZone");if(!zone)return;
+  const ReconnaissanceVocale=window.SpeechRecognition||window.webkitSpeechRecognition;
+  zone.innerHTML=`<div class="reanalyse"><h3>Qu'est-ce qui ne va pas dans ce descriptif ?</h3>
+  <p>Expliquez le problème en parlant ou en écrivant, pour guider la nouvelle analyse. C'est facultatif : sans remarque, l'analyse repart simplement de la photo. Vous verrez le nouveau descriptif avant de choisir de remplacer l'ancien.</p>
+  <label for="remarqueReanalyse">Votre remarque (facultatif)</label>
+  <textarea id="remarqueReanalyse" maxlength="1000" placeholder="Par exemple : ce n'est pas un pin de football, c'est le logo d'un club de rugby, et l'année me semble fausse…"></textarea>
+  <div class="vocal-row"><button class="btn" id="btnDicterReanalyse" ${ReconnaissanceVocale?"":"disabled"}>🎤 Dicter</button>
+  <span class="vocal-etat" id="vocalEtatReanalyse" aria-live="polite">${ReconnaissanceVocale?"Touchez « Dicter », puis parlez : le texte s'écrira dans le champ. Vous pourrez le corriger avant de lancer.":"La dictée vocale n'est pas disponible dans ce navigateur. Touchez le champ, puis utilisez le micro du clavier de l'iPad ou tapez votre remarque."}</span></div>
+  <div class="actions"><button class="btn" id="btnAnnulerReanalyse">Annuler</button><button class="btn btn-primary" id="btnLancerReanalyse">Lancer l'analyse approfondie</button></div></div>`;
+  $("btnAnnulerReanalyse").onclick=()=>{arreterDicteeReanalyse();zone.innerHTML="";detailMessage("Analyse annulée, fiche inchangée.","info");};
+  $("btnLancerReanalyse").onclick=()=>{const champ=$("remarqueReanalyse");const remarque=champ?champ.value.trim().slice(0,1000):"";arreterDicteeReanalyse();return lancerAnalyseApprofondie(remarque);};
+  const btnDicter=$("btnDicterReanalyse");
+  if(ReconnaissanceVocale&&btnDicter)btnDicter.onclick=()=>basculerDicteeReanalyse(ReconnaissanceVocale);
+  zone.scrollIntoView({behavior:"smooth",block:"start"});
+}
+function basculerDicteeReanalyse(ReconnaissanceVocale){
+  const champ=$("remarqueReanalyse"),btn=$("btnDicterReanalyse"),etat=$("vocalEtatReanalyse");
+  if(!champ||!btn||!etat)return;
+  if(dicteeReanalyse){arreterDicteeReanalyse();return;}
+  let reco;
+  try{reco=new ReconnaissanceVocale();}catch(e){etat.textContent="La dictée vocale n'a pas pu démarrer sur cet appareil. Utilisez le micro du clavier ou tapez votre remarque.";return;}
+  reco.lang="fr-FR";reco.interimResults=true;reco.continuous=true;
+  const texteAvant=champ.value.trim()?champ.value.trim()+" ":"";
+  let texteFinal="";
+  reco.onresult=(ev)=>{
+    let provisoire="";
+    for(let i=ev.resultIndex;i<ev.results.length;i++){
+      const res=ev.results[i];
+      if(res.isFinal)texteFinal+=res[0].transcript;
+      else provisoire+=res[0].transcript;
+    }
+    champ.value=(texteAvant+texteFinal+provisoire).slice(0,1000);
+    etat.textContent="🎤 Écoute en cours… parlez, puis touchez « Arrêter la dictée ».";
+  };
+  reco.onerror=(ev)=>{
+    const messages={"not-allowed":"Micro refusé : autorisez le micro pour ce site, ou utilisez le micro du clavier / tapez votre remarque.","service-not-allowed":"Dictée refusée par le navigateur : utilisez le micro du clavier ou tapez votre remarque.","audio-capture":"Aucun micro trouvé sur cet appareil : tapez votre remarque.","no-speech":"Je n'ai rien entendu : rapprochez-vous du micro et réessayez, ou tapez votre remarque.","network":"Dictée interrompue (réseau) : réessayez, ou tapez votre remarque.","aborted":"Dictée arrêtée."};
+    etat.className="vocal-etat";etat.textContent=messages[ev.error]||"Dictée interrompue ("+(ev.error||"erreur inconnue")+"). Vous pouvez taper votre remarque.";
+  };
+  reco.onend=()=>{
+    if(dicteeReanalyse===reco)dicteeReanalyse=null;
+    btn.textContent="🎤 Dicter";btn.disabled=false;
+    etat.className="vocal-etat";
+    if(champ.value.trim()&&!/refus|interromp|rien entendu|aucun micro/i.test(etat.textContent))
+      etat.textContent="Dictée terminée : relisez le texte, corrigez-le si besoin, puis lancez l'analyse.";
+  };
+  dicteeReanalyse=reco;
+  btn.textContent="⏹ Arrêter la dictée";
+  etat.className="vocal-etat ecoute";etat.textContent="🎤 Écoute en cours… parlez maintenant.";
+  try{reco.start();}catch(e){dicteeReanalyse=null;btn.textContent="🎤 Dicter";etat.className="vocal-etat";etat.textContent="La dictée vocale n'a pas pu démarrer : utilisez le micro du clavier ou tapez votre remarque.";}
+}
+async function lancerAnalyseApprofondie(remarque){
+  const p=pins.find(x=>x.id===detailId);if(!p||reanalyseEnCours)return;
+  remarqueReanalyse=String(remarque||"").trim().slice(0,1000);
   reanalyseEnCours=true;propositionReanalyse=null;
   const zone=$("reanalyseZone");if(zone)zone.innerHTML="";
   const btn=$("btnReanalyse");if(btn){btn.disabled=true;btn.textContent="🔍 Analyse approfondie en cours…";}
   detailMessage("Analyse approfondie en cours : lecture des inscriptions et identification du pin, cela peut prendre un moment…","info");
   try{
-    const photo=await photoEnDataUrl(p.photo,p.photo_cle);
-    if(!photo)throw new Error("photo du pin introuvable");
-    let verso=null;
-    try{verso=await photoEnDataUrl(p.photo_verso,p.photo_verso_cle);}catch(e){verso=null;}
-    const r=await fetch(SUPABASE_URL.replace(/\/+$/,"")+"/functions/v1/"+FONCTION_ANALYSE,{
-      method:"POST",headers:headers(),
-      body:JSON.stringify({mode:"reanalyser",photo,photo_verso:verso,
-        fiche_actuelle:{titre:p.titre||"",descriptif:p.descriptif||"",historique:p.historique||"",
-          theme:p.theme||"",mots_cles:p.mots_cles||"",annee:p.annee||"",evenement:p.evenement||"",
-          valeur:p.valeur||"",rarete:p.rarete||""}})});
-    const j=await r.json().catch(()=>({}));
-    if(!r.ok||j.error)throw new Error(j.error||("fonction "+r.status));
+    // Photo sur Backblaze : on envoie seulement sa clé, la fonction lit
+    // l'image côté serveur. Évite le téléchargement cross-origin par le
+    // navigateur (échec Safari « Load failed ») et le renvoi en base64.
+    // Anciens pins en base64 : envoi direct comme avant.
+    const corps={mode:"reanalyser",remarque:remarqueReanalyse,
+      fiche_actuelle:{titre:p.titre||"",descriptif:p.descriptif||"",historique:p.historique||"",
+        theme:p.theme||"",mots_cles:p.mots_cles||"",annee:p.annee||"",evenement:p.evenement||"",
+        valeur:p.valeur||"",rarete:p.rarete||""}};
+    if(p.photo_cle){
+      corps.photo_cle=p.photo_cle;
+      if(p.photo_verso_cle)corps.photo_verso_cle=p.photo_verso_cle;
+      else if(p.photo_verso&&String(p.photo_verso).startsWith("data:"))corps.photo_verso=p.photo_verso;
+    }else{
+      let photo=null;
+      try{photo=await photoEnDataUrl(p.photo,null);}
+      catch(e){throw new Error("étape photo : impossible de récupérer la photo du pin ("+e.message+")");}
+      if(!photo)throw new Error("étape photo : photo du pin introuvable");
+      corps.photo=photo;
+      try{corps.photo_verso=await photoEnDataUrl(p.photo_verso,null);}catch(e){corps.photo_verso=null;}
+    }
+    // Un seul appel, avec délai borné et un nouvel essai automatique si la
+    // connexion lâche (erreur réseau type « Load failed » de Safari).
+    let j=null,dernierEchecReseau=null;
+    for(let essai=0;essai<2&&!j;essai++){
+      if(essai){detailMessage("Connexion interrompue pendant l'analyse, nouvel essai automatique…","info");
+        await new Promise(res=>setTimeout(res,2000));}
+      const controleur=("AbortController" in window)?new AbortController():null;
+      const minuteur=controleur?setTimeout(()=>controleur.abort(),90000):null;
+      try{
+        const r=await fetch(SUPABASE_URL.replace(/\/+$/,"")+"/functions/v1/"+FONCTION_ANALYSE,{
+          method:"POST",headers:headers(),signal:controleur?controleur.signal:undefined,
+          body:JSON.stringify(corps)});
+        const reponse=await r.json().catch(()=>({}));
+        if(!r.ok||reponse.error)throw new Error(reponse.error||("fonction "+r.status));
+        j=reponse;
+      }catch(e){
+        if(e&&e.name==="AbortError")dernierEchecReseau=new Error("délai dépassé pendant l'analyse (90 secondes)");
+        else if(e instanceof TypeError)dernierEchecReseau=new Error("connexion interrompue pendant l'analyse ("+e.message+")");
+        else throw e; // erreur renvoyée par la fonction : pas de nouvel essai
+      }finally{if(minuteur)clearTimeout(minuteur);}
+    }
+    if(!j)throw dernierEchecReseau||new Error("connexion interrompue pendant l'analyse");
     if(!String(j.titre||"").trim()&&!String(j.descriptif||"").trim())throw new Error("réponse vide de l'analyse");
     propositionReanalyse={
       titre:String(j.titre||"").trim(),descriptif:String(j.descriptif||"").trim(),
@@ -814,6 +906,7 @@ async function relancerAnalyseApprofondie(){
   const btn2=$("btnReanalyse");if(btn2){btn2.disabled=false;btn2.textContent="🔍 Refaire l'analyse approfondie";}
 }
 function ouvrirDetail(id){
+  arreterDicteeReanalyse();remarqueReanalyse="";
   const p=pins.find(x=>x.id===id);if(!p)return;detailId=id;
   const ligne=(k,v)=>v?`<p><strong>${k} :</strong> ${esc(v)}</p>`:"";
   $("detailBody").innerHTML=`<h2>${esc(p.titre||"Pin sans titre")}</h2>
@@ -831,11 +924,11 @@ function ouvrirDetail(id){
   ${ligne("Prix payé",p.acquisition_prix)}${ligne("Échange avec",p.acquisition_echange)}`;
   document.querySelectorAll("[data-doublon-statut]").forEach(b=>b.onclick=()=>definirStatutDoublon(b.dataset.doublonStatut));
   propositionReanalyse=null;
-  const btnReanalyse=$("btnReanalyse");if(btnReanalyse)btnReanalyse.onclick=relancerAnalyseApprofondie;
+  const btnReanalyse=$("btnReanalyse");if(btnReanalyse)btnReanalyse.onclick=ouvrirZoneRemarqueReanalyse;
   if(!$("dlgDetail").open)$("dlgDetail").showModal();
   resoudrePhotoFiche(p);
 }
-$("btnCloseDetail").onclick=()=>$("dlgDetail").close();
+$("btnCloseDetail").onclick=()=>{arreterDicteeReanalyse();$("dlgDetail").close();};
 $("btnEdit").onclick=()=>{const p=pins.find(x=>x.id===detailId);$("dlgDetail").close();ouvrirFormulaire(p);};
 $("btnDelete").onclick=async()=>{
   const p=pins.find(x=>x.id===detailId);
