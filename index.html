@@ -296,7 +296,7 @@ async function resoudreVignettes(liste){
   try{
     const urls=await demanderUrlsSignees("signer-lecture",cles);
     document.querySelectorAll("img[data-cle-vignette]").forEach(img=>{
-      const u=urls[img.dataset.cleVignette];if(u&&!img.src)img.src=u;
+      const u=urls[img.dataset.cleVignette];if(u&&!img.getAttribute("src"))img.src=u;
     });
   }catch(e){/* vignettes absentes, les fiches restent ouvrables */}
 }
@@ -306,7 +306,7 @@ async function resoudrePhotoFiche(p){
   try{
     const urls=await demanderUrlsSignees("signer-lecture",cles);
     document.querySelectorAll("img[data-cle-fiche]").forEach(img=>{
-      const u=urls[img.dataset.cleFiche];if(u&&!img.src)img.src=u;
+      const u=urls[img.dataset.cleFiche];if(u&&!img.getAttribute("src"))img.src=u;
     });
   }catch(e){/* photo pleine indisponible pour le moment */}
 }
@@ -487,18 +487,28 @@ $("btnAnalyse").onclick=async()=>{
   }catch(e){formMessage("Analyse impossible : "+e.message+". Vous pouvez remplir la fiche à la main.","err");}
   btn.disabled=false;btn.textContent="Analyser avec l'IA";
 };
+function motsGeneriques(){
+  // Mots-cles presents sur une grande part de la collection (ex. serie
+  // La Poste) : ils ne prouvent pas un doublon.
+  const freq=new Map();
+  for(const p of pins)for(const m of new Set(String(p.mots_cles||"").split(",").map(x=>norm(x.trim())).filter(Boolean)))freq.set(m,(freq.get(m)||0)+1);
+  const seuil=Math.max(5,pins.length*0.2);
+  return new Set([...freq].filter(([,n])=>n>seuil).map(([m])=>m));
+}
 function chercherDoublon(titre,mots,exclureId){
   const t=norm(titre);if(!t)return null;
-  const cles=new Set((Array.isArray(mots)?mots:String(mots||"").split(",")).map(x=>norm(String(x).trim())).filter(Boolean));
+  const generiques=motsGeneriques();
+  const cles=new Set((Array.isArray(mots)?mots:String(mots||"").split(",")).map(x=>norm(String(x).trim())).filter(x=>x&&!generiques.has(x)));
   const exclu=exclureId??pinEnCours?.id;
   return pins.find(p=>String(p.id)!==String(exclu)&&(norm(p.titre)===t||(cles.size&&String(p.mots_cles||"").split(",").filter(x=>cles.has(norm(x.trim()))).length>=3)))||null;
 }
 function doublonsPossibles(){
   // id -> autre pin ressemblant, pour les pins non encore tranches.
   const parTitre=new Map(),parMot=new Map(),resultat=new Map();
+  const generiques=motsGeneriques();
   for(const p of pins){
     const t=norm(p.titre);if(t){if(!parTitre.has(t))parTitre.set(t,[]);parTitre.get(t).push(p);}
-    for(const m of new Set(String(p.mots_cles||"").split(",").map(x=>norm(x.trim())).filter(Boolean))){
+    for(const m of new Set(String(p.mots_cles||"").split(",").map(x=>norm(x.trim())).filter(x=>x&&!generiques.has(x)))){
       if(!parMot.has(m))parMot.set(m,[]);parMot.get(m).push(p);
     }
   }
@@ -631,6 +641,7 @@ $("plancheListe").addEventListener("input",e=>{
 $("btnAnalysePlanche").onclick=async()=>{
   if(!photoPlanche){plancheMessage("Photographiez d'abord la planche de pins.","err");return;}
   if(!CONFIGURE){plancheMessage("Application pas encore branchée à Supabase (voir le guide).","err");return;}
+  await charger(); // collection a jour avant controles doublons/page
   const classeurVise=$("pClasseur").value.trim(),pageVisee=parseInt($("pPage").value,10)||1;
   if(classeurVise){
     const deja=pins.filter(p=>String(p.classeur||"").toLowerCase()===classeurVise.toLowerCase()&&Number(p.page)===pageVisee).length;
