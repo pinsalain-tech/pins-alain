@@ -56,6 +56,11 @@ small{color:var(--muted)}
 .echange{background:var(--surface2);border-radius:12px;padding:12px 14px;margin:12px 0}.echange p{margin:0 0 8px;color:var(--ink)}
 .resultat-ia{border:1.5px solid var(--accent);background:var(--accent-soft);border-radius:var(--radius);padding:14px 16px;margin-bottom:16px}
 .resultat-ia p{margin:0 0 10px}
+.reanalyse{border:1.5px solid var(--accent);background:var(--accent-soft);border-radius:var(--radius);padding:14px 16px;margin:14px 0}
+.reanalyse h3{margin:0 0 8px}.reanalyse p{margin:0 0 8px}
+.reanalyse .avant-apres{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:560px){.reanalyse .avant-apres{grid-template-columns:1fr}}
+.reanalyse .version{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px}
+.reanalyse .version h4{margin:0 0 6px}
 </style>
 </head>
 <body>
@@ -719,6 +724,95 @@ async function definirStatutDoublon(statut){
     message(statut==="confirme"?"Pin marqué comme doublon confirmé.":statut==="ecarte"?"Pin écarté des possibles doublons.":"Confirmation de doublon annulée.","ok");
   }catch(e){message("Impossible d'enregistrer ce choix (migration SQL lancée ?) : "+e.message,"err");}
 }
+let reanalyseEnCours=false,propositionReanalyse=null;
+function detailMessage(txt,type="info"){const m=$("detailMsg");if(!m)return;m.textContent=txt;m.className="msg show "+type;}
+function blobEnDataUrl(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob);});}
+// Photo du pin en base64 pour l'analyse : directe si deja en base64,
+// sinon telechargee via l'URL signee Backblaze (signer-lecture).
+async function photoEnDataUrl(valeur,cle){
+  if(valeur&&String(valeur).startsWith("data:"))return valeur;
+  let url=null;
+  if(cle){const urls=await demanderUrlsSignees("signer-lecture",[cle]);url=urls[cle];}
+  if(!url&&valeur&&/^https?:\/\//.test(valeur))url=valeur;
+  if(!url)return null;
+  const r=await fetch(url);
+  if(!r.ok)throw new Error("photo introuvable sur le stockage ("+r.status+")");
+  return blobEnDataUrl(await r.blob());
+}
+function rendrePropositionReanalyse(p){
+  const zone=$("reanalyseZone");if(!zone||!propositionReanalyse)return;
+  const n=propositionReanalyse;
+  const ligne=(k,v)=>v?`<p><strong>${k} :</strong> ${esc(v)}</p>`:"";
+  zone.innerHTML=`<div class="reanalyse"><h3>Nouvelle analyse approfondie</h3>
+  <p>Comparez, puis choisissez. Rien n'est encore enregistré.</p>
+  <div class="avant-apres">
+  <div class="version"><h4>Fiche actuelle</h4>${ligne("Titre",p.titre)}${ligne("Descriptif",p.descriptif)}${ligne("Thème",p.theme)}${ligne("Année",p.annee)}</div>
+  <div class="version"><h4>Nouveau descriptif proposé</h4>${ligne("Titre",n.titre)}${ligne("Descriptif",n.descriptif)}${ligne("Historique",n.historique)}${ligne("Thème",n.theme)}${ligne("Mots-clés",n.mots_cles)}${ligne("Année",n.annee)}${ligne("Événement",n.evenement)}${ligne("Valeur estimée",n.valeur)}${ligne("Rareté estimée",n.rarete)}${ligne("Sources",n.sources)}</div>
+  </div>
+  <div class="actions"><button class="btn" id="btnGarderAncien">Garder l'ancien</button><button class="btn btn-primary" id="btnRemplacerAnalyse">Remplacer par le nouveau descriptif</button></div></div>`;
+  $("btnGarderAncien").onclick=()=>{propositionReanalyse=null;zone.innerHTML="";detailMessage("Ancien descriptif conservé, fiche inchangée.","info");};
+  $("btnRemplacerAnalyse").onclick=()=>appliquerReanalyse(p);
+  zone.scrollIntoView({behavior:"smooth",block:"start"});
+}
+async function appliquerReanalyse(p){
+  if(!propositionReanalyse)return;
+  const n=propositionReanalyse;
+  const btn=$("btnRemplacerAnalyse");if(btn){btn.disabled=true;btn.textContent="Enregistrement en cours…";}
+  // Seuls les champs d'analyse sont remplaces : classeur, page, position,
+  // photos, etat, acquisition et statut doublon restent intacts.
+  const champs={titre:n.titre,descriptif:n.descriptif,
+    historique:n.historique+(n.sources&&!n.historique.includes(n.sources)?"\n\nSources : "+n.sources:""),
+    theme:n.theme,mots_cles:n.mots_cles,annee:n.annee,evenement:n.evenement,
+    valeur:n.valeur,rarete:n.rarete};
+  try{
+    await apiPins("?id=eq."+encodeURIComponent(p.id),{method:"PATCH",headers:{Prefer:"return=minimal"}},champs);
+    Object.assign(p,champs);propositionReanalyse=null;
+    rendre();ouvrirDetail(p.id);
+    detailMessage("Descriptif remplacé par la nouvelle analyse. Classeur, page et photos inchangés.","ok");
+  }catch(e){
+    if(btn){btn.disabled=false;btn.textContent="Remplacer par le nouveau descriptif";}
+    detailMessage("Enregistrement impossible : "+e.message+". La fiche n'a pas été modifiée.","err");
+  }
+}
+async function relancerAnalyseApprofondie(){
+  const p=pins.find(x=>x.id===detailId);if(!p||reanalyseEnCours)return;
+  if(!p.photo&&!p.photo_cle){detailMessage("Ce pin n'a pas de photo enregistrée : impossible de relancer l'analyse. Ajoutez d'abord une photo avec « Modifier ».","err");return;}
+  if(!CONFIGURE){detailMessage("Application pas encore branchée à Supabase (voir le guide).","err");return;}
+  if(!confirm("Relancer une analyse approfondie de ce pin ? Vous verrez le nouveau descriptif avant de choisir de remplacer l'ancien."))return;
+  reanalyseEnCours=true;propositionReanalyse=null;
+  const zone=$("reanalyseZone");if(zone)zone.innerHTML="";
+  const btn=$("btnReanalyse");if(btn){btn.disabled=true;btn.textContent="🔍 Analyse approfondie en cours…";}
+  detailMessage("Analyse approfondie en cours : lecture des inscriptions et identification du pin, cela peut prendre un moment…","info");
+  try{
+    const photo=await photoEnDataUrl(p.photo,p.photo_cle);
+    if(!photo)throw new Error("photo du pin introuvable");
+    let verso=null;
+    try{verso=await photoEnDataUrl(p.photo_verso,p.photo_verso_cle);}catch(e){verso=null;}
+    const r=await fetch(SUPABASE_URL.replace(/\/+$/,"")+"/functions/v1/"+FONCTION_ANALYSE,{
+      method:"POST",headers:headers(),
+      body:JSON.stringify({mode:"reanalyser",photo,photo_verso:verso,
+        fiche_actuelle:{titre:p.titre||"",descriptif:p.descriptif||"",historique:p.historique||"",
+          theme:p.theme||"",mots_cles:p.mots_cles||"",annee:p.annee||"",evenement:p.evenement||"",
+          valeur:p.valeur||"",rarete:p.rarete||""}})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||j.error)throw new Error(j.error||("fonction "+r.status));
+    if(!String(j.titre||"").trim()&&!String(j.descriptif||"").trim())throw new Error("réponse vide de l'analyse");
+    propositionReanalyse={
+      titre:String(j.titre||"").trim(),descriptif:String(j.descriptif||"").trim(),
+      historique:String(j.historique||"").trim(),theme:String(j.theme||"").trim(),
+      mots_cles:Array.isArray(j.mots_cles)?j.mots_cles.join(", "):String(j.mots_cles||"").trim(),
+      annee:String(j.annee||"").trim(),evenement:String(j.evenement||"").trim(),
+      valeur:String(j.valeur||"").trim(),rarete:String(j.rarete||"").trim(),
+      sources:Array.isArray(j.sources)?j.sources.map(String).filter(Boolean).join(" ; "):String(j.sources||"").trim()};
+    detailMessage("Analyse terminée. Comparez ci-dessous, puis choisissez « Remplacer » ou « Garder l'ancien ».","ok");
+    rendrePropositionReanalyse(p);
+  }catch(e){
+    propositionReanalyse=null;
+    detailMessage("Analyse approfondie impossible : "+e.message+". La fiche n'a pas été modifiée, réessayez dans un instant.","err");
+  }
+  reanalyseEnCours=false;
+  const btn2=$("btnReanalyse");if(btn2){btn2.disabled=false;btn2.textContent="🔍 Refaire l'analyse approfondie";}
+}
 function ouvrirDetail(id){
   const p=pins.find(x=>x.id===id);if(!p)return;detailId=id;
   const ligne=(k,v)=>v?`<p><strong>${k} :</strong> ${esc(v)}</p>`:"";
@@ -727,12 +821,17 @@ function ouvrirDetail(id){
   ${(p.photo_verso||p.photo_verso_cle)?`<img class="main" data-cle-fiche="${esc(p.photo_verso_cle||"")}" src="${esc(p.photo_verso||urlsSignees.get(p.photo_verso_cle)?.url||"")}" alt="Verso" style="margin-top:10px">`:""}
   <p><span class="badge">Classeur ${esc(p.classeur||"?")} · page ${esc(p.page??"?")}</span>${p.theme?`<span class="badge">${esc(p.theme)}</span>`:""}${badgeDoublon(p)}</p>
   ${blocDoublon(p)}
+  <button class="btn btn-primary" id="btnReanalyse" style="width:100%;margin:10px 0">🔍 Refaire l'analyse approfondie</button>
+  <div id="detailMsg" class="msg"></div>
+  <div id="reanalyseZone"></div>
   ${ligne("Descriptif",p.descriptif)}${ligne("Historique",p.historique)}${ligne("Mots-clés",p.mots_cles)}
   ${ligne("Année",p.annee)}${ligne("Événement",p.evenement)}${ligne("Valeur estimée",p.valeur)}
   ${ligne("Rareté estimée",p.rarete)}${ligne("État",p.etat)}
   ${ligne("Acquis le",p.acquisition_date)}${ligne("Lieu d'acquisition",p.acquisition_lieu)}
   ${ligne("Prix payé",p.acquisition_prix)}${ligne("Échange avec",p.acquisition_echange)}`;
   document.querySelectorAll("[data-doublon-statut]").forEach(b=>b.onclick=()=>definirStatutDoublon(b.dataset.doublonStatut));
+  propositionReanalyse=null;
+  const btnReanalyse=$("btnReanalyse");if(btnReanalyse)btnReanalyse.onclick=relancerAnalyseApprofondie;
   if(!$("dlgDetail").open)$("dlgDetail").showModal();
   resoudrePhotoFiche(p);
 }
