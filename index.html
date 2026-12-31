@@ -95,7 +95,7 @@ small{color:var(--muted)}
 </div>
 <label for="qIA">Qu'est-ce que vous recherchez exactement ?</label>
 <textarea id="qIA" placeholder="Par exemple : les pins de voitures françaises des années 80, ou tout ce qui touche au cinéma"></textarea>
-<div class="vocal-row"><button class="btn" id="btnDicterRechercheIA">🎤 Dicter</button>
+<div class="vocal-row"><button type="button" class="btn" id="btnDicterRechercheIA">🎤 Dicter</button>
 <span class="vocal-etat" id="vocalEtatRechercheIA" aria-live="polite"></span></div>
 <div class="exemples">
 <button class="exemple" data-exemple="Les pins de voitures françaises des années 80">Voitures françaises des années 80</button>
@@ -107,7 +107,7 @@ small{color:var(--muted)}
 <div id="echangeIA"></div>
 <div id="rechercheMsg" class="msg"></div>
 </section>
-<div class="search"><input id="q" type="text" placeholder="Ou recherchez par mot : voitures, Disney, JO…" aria-label="Rechercher un pin par mot"><button class="btn" id="btnDicterMot" aria-label="Dicter le mot recherché">🎤</button></div>
+<div class="search"><input id="q" type="text" placeholder="Ou recherchez par mot : voitures, Disney, JO…" aria-label="Rechercher un pin par mot"><button type="button" class="btn" id="btnDicterMot" aria-label="Dicter le mot recherché">🎤</button></div>
 <div class="vocal-row" style="margin:-4px 0 12px"><span class="vocal-etat" id="vocalEtatMot" aria-live="polite"></span></div>
 <div id="resultatIA"></div>
 <div id="msg" class="msg"></div>
@@ -396,21 +396,27 @@ function brancherDicteeRecherche(champId,btnId,etatId,apresSaisie){
   btn.onclick=()=>{
     if(reco){try{reco.stop();}catch(e){} return;}
     try{reco=new ReconnaissanceVocale();}catch(e){reco=null;etat.textContent="La dictée vocale n'a pas pu démarrer sur cet appareil. Utilisez le micro du clavier ou tapez votre recherche.";return;}
-    reco.lang="fr-FR";reco.interimResults=true;reco.continuous=true;
+    // Safari/iPad : continuous=true ne livre souvent aucun résultat.
+    // Une phrase à la fois (continuous=false), relance possible en retouchant Dicter.
+    reco.lang="fr-FR";reco.interimResults=true;reco.continuous=false;reco.maxAlternatives=1;
     const texteAvant=champ.value.trim()?champ.value.trim()+" ":"";
-    let texteFinal="";
+    let entendu=false,erreur=false;
+    champ.focus();
     reco.onresult=(ev)=>{
-      let provisoire="";
-      for(let i=ev.resultIndex;i<ev.results.length;i++){
+      // Tous les résultats depuis 0 à chaque événement (resultIndex se réinitialise sur Safari),
+      // provisoire comme final écrits dans le champ.
+      let texte="";
+      for(let i=0;i<ev.results.length;i++){
         const res=ev.results[i];
-        if(res.isFinal)texteFinal+=res[0].transcript;
-        else provisoire+=res[0].transcript;
+        if(res&&res[0]&&res[0].transcript)texte+=res[0].transcript;
       }
-      champ.value=texteAvant+(texteFinal+provisoire).replace(/^\s+/,"");
+      texte=texte.replace(/^\s+/,"");
+      if(texte){entendu=true;champ.value=texteAvant+texte;champ.dispatchEvent(new Event("input",{bubbles:true}));}
       if(apresSaisie)apresSaisie();
-      etat.textContent="🎤 Écoute en cours… parlez, puis touchez « Arrêter la dictée ».";
+      etat.className="vocal-etat ecoute";
+      etat.textContent=texte?("🎤 J'entends : « "+texte+" »"):"🎤 Écoute en cours… parlez maintenant.";
     };
-    reco.onerror=(ev)=>{
+    reco.onerror=(ev)=>{erreur=true;
       const messages={"not-allowed":"Micro refusé : autorisez le micro pour ce site, ou utilisez le micro du clavier / tapez votre recherche.","service-not-allowed":"Dictée refusée par le navigateur : utilisez le micro du clavier ou tapez votre recherche.","audio-capture":"Aucun micro trouvé sur cet appareil : tapez votre recherche.","no-speech":"Je n'ai rien entendu : rapprochez-vous du micro et réessayez, ou tapez votre recherche.","network":"Dictée interrompue (réseau) : réessayez, ou tapez votre recherche.","aborted":"Dictée arrêtée."};
       etat.className="vocal-etat";etat.textContent=messages[ev.error]||"Dictée interrompue ("+(ev.error||"erreur inconnue")+"). Vous pouvez taper votre recherche.";
     };
@@ -418,8 +424,8 @@ function brancherDicteeRecherche(champId,btnId,etatId,apresSaisie){
       reco=null;
       btn.textContent=btnId==="btnDicterMot"?"🎤":"🎤 Dicter";btn.disabled=false;
       etat.className="vocal-etat";
-      if(champ.value.trim()&&!/refus|interromp|rien entendu|aucun micro/i.test(etat.textContent))
-        etat.textContent="Dictée terminée : relisez le texte et corrigez-le si besoin.";
+      if(entendu){etat.textContent="Dictée terminée : le texte est dans le champ, relisez et corrigez si besoin. Retouchez « Dicter » pour ajouter une phrase.";champ.focus();}
+      else if(!erreur)etat.textContent="Je n'ai rien entendu : retouchez « Dicter » et parlez près du micro, ou tapez votre recherche.";
     };
     btn.textContent="⏹ Arrêter la dictée";
     etat.className="vocal-etat ecoute";etat.textContent="🎤 Écoute en cours… parlez maintenant.";
@@ -851,9 +857,9 @@ function ouvrirZoneRemarqueReanalyse(){
   <p>Expliquez le problème en parlant ou en écrivant, pour guider la nouvelle analyse. C'est facultatif : sans remarque, l'analyse repart simplement de la photo. Vous verrez le nouveau descriptif avant de choisir de remplacer l'ancien.</p>
   <label for="remarqueReanalyse">Votre remarque (facultatif)</label>
   <textarea id="remarqueReanalyse" maxlength="1000" placeholder="Par exemple : ce n'est pas un pin de football, c'est le logo d'un club de rugby, et l'année me semble fausse…"></textarea>
-  <div class="vocal-row"><button class="btn" id="btnDicterReanalyse" ${ReconnaissanceVocale?"":"disabled"}>🎤 Dicter</button>
+  <div class="vocal-row"><button type="button" class="btn" id="btnDicterReanalyse" ${ReconnaissanceVocale?"":"disabled"}>🎤 Dicter</button>
   <span class="vocal-etat" id="vocalEtatReanalyse" aria-live="polite">${ReconnaissanceVocale?"Touchez « Dicter », puis parlez : le texte s'écrira dans le champ. Vous pourrez le corriger avant de lancer.":"La dictée vocale n'est pas disponible dans ce navigateur. Touchez le champ, puis utilisez le micro du clavier de l'iPad ou tapez votre remarque."}</span></div>
-  <div class="actions"><button class="btn" id="btnAnnulerReanalyse">Annuler</button><button class="btn btn-primary" id="btnLancerReanalyse">Lancer l'analyse approfondie</button></div></div>`;
+  <div class="actions"><button type="button" class="btn" id="btnAnnulerReanalyse">Annuler</button><button type="button" class="btn btn-primary" id="btnLancerReanalyse">Lancer l'analyse approfondie</button></div></div>`;
   $("btnAnnulerReanalyse").onclick=()=>{arreterDicteeReanalyse();zone.innerHTML="";detailMessage("Analyse annulée, fiche inchangée.","info");};
   $("btnLancerReanalyse").onclick=()=>{const champ=$("remarqueReanalyse");const remarque=champ?champ.value.trim().slice(0,1000):"";arreterDicteeReanalyse();return lancerAnalyseApprofondie(remarque);};
   const btnDicter=$("btnDicterReanalyse");
@@ -866,20 +872,24 @@ function basculerDicteeReanalyse(ReconnaissanceVocale){
   if(dicteeReanalyse){arreterDicteeReanalyse();return;}
   let reco;
   try{reco=new ReconnaissanceVocale();}catch(e){etat.textContent="La dictée vocale n'a pas pu démarrer sur cet appareil. Utilisez le micro du clavier ou tapez votre remarque.";return;}
-  reco.lang="fr-FR";reco.interimResults=true;reco.continuous=true;
+  // Safari/iPad : continuous=true ne livre souvent aucun résultat.
+  // Une phrase à la fois (continuous=false), relance possible en retouchant Dicter.
+  reco.lang="fr-FR";reco.interimResults=true;reco.continuous=false;reco.maxAlternatives=1;
   const texteAvant=champ.value.trim()?champ.value.trim()+" ":"";
-  let texteFinal="";
+  let entendu=false,erreur=false;
+  champ.focus();
   reco.onresult=(ev)=>{
-    let provisoire="";
-    for(let i=ev.resultIndex;i<ev.results.length;i++){
+    let texte="";
+    for(let i=0;i<ev.results.length;i++){
       const res=ev.results[i];
-      if(res.isFinal)texteFinal+=res[0].transcript;
-      else provisoire+=res[0].transcript;
+      if(res&&res[0]&&res[0].transcript)texte+=res[0].transcript;
     }
-    champ.value=(texteAvant+texteFinal+provisoire).slice(0,1000);
-    etat.textContent="🎤 Écoute en cours… parlez, puis touchez « Arrêter la dictée ».";
+    texte=texte.replace(/^\s+/,"");
+    if(texte){entendu=true;champ.value=(texteAvant+texte).slice(0,1000);champ.dispatchEvent(new Event("input",{bubbles:true}));}
+    etat.className="vocal-etat ecoute";
+    etat.textContent=texte?("🎤 J'entends : « "+texte+" »"):"🎤 Écoute en cours… parlez maintenant.";
   };
-  reco.onerror=(ev)=>{
+  reco.onerror=(ev)=>{erreur=true;
     const messages={"not-allowed":"Micro refusé : autorisez le micro pour ce site, ou utilisez le micro du clavier / tapez votre remarque.","service-not-allowed":"Dictée refusée par le navigateur : utilisez le micro du clavier ou tapez votre remarque.","audio-capture":"Aucun micro trouvé sur cet appareil : tapez votre remarque.","no-speech":"Je n'ai rien entendu : rapprochez-vous du micro et réessayez, ou tapez votre remarque.","network":"Dictée interrompue (réseau) : réessayez, ou tapez votre remarque.","aborted":"Dictée arrêtée."};
     etat.className="vocal-etat";etat.textContent=messages[ev.error]||"Dictée interrompue ("+(ev.error||"erreur inconnue")+"). Vous pouvez taper votre remarque.";
   };
@@ -887,8 +897,8 @@ function basculerDicteeReanalyse(ReconnaissanceVocale){
     if(dicteeReanalyse===reco)dicteeReanalyse=null;
     btn.textContent="🎤 Dicter";btn.disabled=false;
     etat.className="vocal-etat";
-    if(champ.value.trim()&&!/refus|interromp|rien entendu|aucun micro/i.test(etat.textContent))
-      etat.textContent="Dictée terminée : relisez le texte, corrigez-le si besoin, puis lancez l'analyse.";
+    if(entendu){etat.textContent="Dictée terminée : le texte est dans le champ, relisez et corrigez si besoin, puis lancez l'analyse. Retouchez « Dicter » pour ajouter une phrase.";champ.focus();}
+    else if(!erreur)etat.textContent="Je n'ai rien entendu : retouchez « Dicter » et parlez près du micro, ou tapez votre remarque.";
   };
   dicteeReanalyse=reco;
   btn.textContent="⏹ Arrêter la dictée";
