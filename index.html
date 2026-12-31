@@ -85,14 +85,18 @@ small{color:var(--muted)}
 </div>
 <section class="recherche" style="margin-top:0">
 <h2>Rechercher dans la collection</h2>
-<p>Choisissez un thème ci-dessous, ou décrivez ce que vous cherchez : l'IA vous aide à retrouver les pins concernés.</p>
+<p>Ouvrez les thèmes pour choisir, ou décrivez ce que vous cherchez : l'IA vous aide à retrouver les pins concernés.</p>
+<button class="btn" id="btnThemesCollection" style="margin-bottom:12px" aria-expanded="false">Voir les thèmes (0)</button>
+<div id="blocThemes" hidden>
 <h3>Thèmes proposés</h3>
 <div class="cats" id="catsGuidees"></div>
 <h3>Thèmes de votre collection</h3>
-<button class="btn" id="btnThemesCollection" style="margin-bottom:12px">Voir les thèmes de la collection (0)</button>
-<div class="cats" id="cats" hidden></div>
+<div class="cats" id="cats"></div>
+</div>
 <label for="qIA">Qu'est-ce que vous recherchez exactement ?</label>
 <textarea id="qIA" placeholder="Par exemple : les pins de voitures françaises des années 80, ou tout ce qui touche au cinéma"></textarea>
+<div class="vocal-row"><button class="btn" id="btnDicterRechercheIA">🎤 Dicter</button>
+<span class="vocal-etat" id="vocalEtatRechercheIA" aria-live="polite"></span></div>
 <div class="exemples">
 <button class="exemple" data-exemple="Les pins de voitures françaises des années 80">Voitures françaises des années 80</button>
 <button class="exemple" data-exemple="Tout ce qui touche au cinéma">Tout ce qui touche au cinéma</button>
@@ -103,7 +107,8 @@ small{color:var(--muted)}
 <div id="echangeIA"></div>
 <div id="rechercheMsg" class="msg"></div>
 </section>
-<div class="search"><input id="q" type="text" placeholder="Ou recherchez par mot : voitures, Disney, JO…" aria-label="Rechercher un pin par mot"></div>
+<div class="search"><input id="q" type="text" placeholder="Ou recherchez par mot : voitures, Disney, JO…" aria-label="Rechercher un pin par mot"><button class="btn" id="btnDicterMot" aria-label="Dicter le mot recherché">🎤</button></div>
+<div class="vocal-row" style="margin:-4px 0 12px"><span class="vocal-etat" id="vocalEtatMot" aria-live="polite"></span></div>
 <div id="resultatIA"></div>
 <div id="msg" class="msg"></div>
 <div id="grid" class="grid"></div>
@@ -350,8 +355,9 @@ function rendre(){
   $("stThemes").textContent=new Set(pins.map(p=>norm(p.theme)).filter(Boolean)).size;
   $("catsGuidees").innerHTML=CATEGORIES_GUIDEES.map(c=>{const n=pins.filter(p=>pinDansCategorieGuidee(p,c)).length;return `<button class="cat ${c.nom===filtreGuide?"on":""}" data-guidee="${esc(c.nom)}">${esc(c.nom)} (${n})</button>`;}).join("");
   document.querySelectorAll("[data-guidee]").forEach(b=>b.onclick=()=>{filtreGuide=b.dataset.guidee===filtreGuide?"":b.dataset.guidee;filtreCat="";effacerRechercheIA();rendre();});
-  $("btnThemesCollection").textContent=(themesOuverts?"Masquer les thèmes de la collection (":"Voir les thèmes de la collection (")+cats.length+")";
-  $("cats").hidden=!themesOuverts;
+  $("btnThemesCollection").textContent=(themesOuverts?"Masquer les thèmes (":"Voir les thèmes (")+(CATEGORIES_GUIDEES.length+cats.length)+")";
+  $("btnThemesCollection").setAttribute("aria-expanded",themesOuverts?"true":"false");
+  $("blocThemes").hidden=!themesOuverts;
   $("cats").innerHTML=cats.length?cats.map(([c,n])=>`<button class="cat ${norm(c)===norm(filtreCat)?"on":""}" data-cat="${esc(c)}">${esc(c)} (${n})</button>`).join(""):'<small>Les thèmes apparaîtront ici au fur et à mesure des pins ajoutés.</small>';
   document.querySelectorAll("[data-cat]").forEach(b=>b.onclick=()=>{filtreCat=norm(b.dataset.cat)===norm(filtreCat)?"":b.dataset.cat;filtreGuide="";effacerRechercheIA();rendre();});
   const nbDoublons=doublonsPossibles().size;
@@ -371,6 +377,57 @@ function rendre(){
 $("btnThemesCollection").onclick=()=>{themesOuverts=!themesOuverts;rendre();};
 $("btnDoublons").onclick=()=>{filtreDoublons=!filtreDoublons;if(filtreDoublons)effacerRechercheIA();rendre();};
 $("q").addEventListener("input",()=>{if(rechercheIA.ids)effacerRechercheIA();rendre();});
+
+/* ===== Dictée vocale des champs de recherche =====
+   Même mécanisme que la remarque de ré-analyse : reconnaissance du
+   navigateur en français, transcription corrigeable dans le champ,
+   repli honnête sur le micro du clavier si indisponible (iPad/Safari). */
+function brancherDicteeRecherche(champId,btnId,etatId,apresSaisie){
+  const champ=$(champId),btn=$(btnId),etat=$(etatId);
+  if(!champ||!btn||!etat)return;
+  const ReconnaissanceVocale=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!ReconnaissanceVocale){
+    btn.disabled=true;
+    etat.textContent="Dictée vocale non disponible dans ce navigateur : touchez le champ, puis utilisez le micro du clavier de l'iPad ou tapez votre recherche.";
+    return;
+  }
+  if(btnId!=="btnDicterMot")etat.textContent="Touchez « Dicter », puis parlez : le texte s'écrira dans le champ, corrigeable avant de lancer.";
+  let reco=null;
+  btn.onclick=()=>{
+    if(reco){try{reco.stop();}catch(e){} return;}
+    try{reco=new ReconnaissanceVocale();}catch(e){reco=null;etat.textContent="La dictée vocale n'a pas pu démarrer sur cet appareil. Utilisez le micro du clavier ou tapez votre recherche.";return;}
+    reco.lang="fr-FR";reco.interimResults=true;reco.continuous=true;
+    const texteAvant=champ.value.trim()?champ.value.trim()+" ":"";
+    let texteFinal="";
+    reco.onresult=(ev)=>{
+      let provisoire="";
+      for(let i=ev.resultIndex;i<ev.results.length;i++){
+        const res=ev.results[i];
+        if(res.isFinal)texteFinal+=res[0].transcript;
+        else provisoire+=res[0].transcript;
+      }
+      champ.value=texteAvant+(texteFinal+provisoire).replace(/^\s+/,"");
+      if(apresSaisie)apresSaisie();
+      etat.textContent="🎤 Écoute en cours… parlez, puis touchez « Arrêter la dictée ».";
+    };
+    reco.onerror=(ev)=>{
+      const messages={"not-allowed":"Micro refusé : autorisez le micro pour ce site, ou utilisez le micro du clavier / tapez votre recherche.","service-not-allowed":"Dictée refusée par le navigateur : utilisez le micro du clavier ou tapez votre recherche.","audio-capture":"Aucun micro trouvé sur cet appareil : tapez votre recherche.","no-speech":"Je n'ai rien entendu : rapprochez-vous du micro et réessayez, ou tapez votre recherche.","network":"Dictée interrompue (réseau) : réessayez, ou tapez votre recherche.","aborted":"Dictée arrêtée."};
+      etat.className="vocal-etat";etat.textContent=messages[ev.error]||"Dictée interrompue ("+(ev.error||"erreur inconnue")+"). Vous pouvez taper votre recherche.";
+    };
+    reco.onend=()=>{
+      reco=null;
+      btn.textContent=btnId==="btnDicterMot"?"🎤":"🎤 Dicter";btn.disabled=false;
+      etat.className="vocal-etat";
+      if(champ.value.trim()&&!/refus|interromp|rien entendu|aucun micro/i.test(etat.textContent))
+        etat.textContent="Dictée terminée : relisez le texte et corrigez-le si besoin.";
+    };
+    btn.textContent="⏹ Arrêter la dictée";
+    etat.className="vocal-etat ecoute";etat.textContent="🎤 Écoute en cours… parlez maintenant.";
+    try{reco.start();}catch(e){reco=null;btn.textContent=btnId==="btnDicterMot"?"🎤":"🎤 Dicter";etat.className="vocal-etat";etat.textContent="La dictée vocale n'a pas pu démarrer : utilisez le micro du clavier ou tapez votre recherche.";}
+  };
+}
+brancherDicteeRecherche("qIA","btnDicterRechercheIA","vocalEtatRechercheIA");
+brancherDicteeRecherche("q","btnDicterMot","vocalEtatMot",()=>{if(rechercheIA.ids)effacerRechercheIA();rendre();});
 
 /* ===== Recherche accompagnée par l'IA ===== */
 function rechercheMessage(txt,type="info"){const m=$("rechercheMsg");m.textContent=txt;m.className="msg show "+type;}
