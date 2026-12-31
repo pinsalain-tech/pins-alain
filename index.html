@@ -577,6 +577,7 @@ $("btnPlanche").onclick=()=>{
   $("btnPlancheSave").disabled=true;$("pEtat").value="Parfait";
   remplirClasseurs();
   let derniere=null;try{derniere=JSON.parse(localStorage.getItem("pins-alain-derniere-planche")||"null");}catch(e){}
+  if(!pins.length){derniere=null;try{localStorage.removeItem("pins-alain-derniere-planche");}catch(e){}}
   $("pClasseur").value=derniere?.classeur||classeurs[0]?.lettre||"";
   $("pPage").value=derniere?.page?Number(derniere.page)+1:1;
   $("dlgPlanche").showModal();
